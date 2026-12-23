@@ -31,7 +31,7 @@ O PDF:
 - Limita o uso dos serviços e conteúdo a fins pessoais e não comerciais.
 - Diz que, para outros fins — incluindo disponibilizar o conteúdo a terceiros por uma aplicação própria — o usuário deve dar aviso escrito com 30 dias de antecedência; a Alpaca pode restringir ou desabilitar a conexão.
 - Proíbe copiar, reproduzir, republicar, exibir publicamente, transmitir ou distribuir conteúdo para outro computador, servidor, site ou meio para publicação/distribuição ou finalidade comercial sem consentimento prévio e escrito.
-- Declara que o serviço e conteúdo são destinados a residentes dos Estados Unidos. A elegibilidade geográfica e os acordos adicionais associados à conta usada neste projeto não foram confirmados por acesso ao painel da conta.
+- Declara que o serviço e conteúdo são destinados a residentes dos Estados Unidos. O titular confirmou nesta conversa que se cadastrou na Alpaca informando um endereço dos Estados Unidos; o endereço não foi armazenado. Os acordos específicos associados à conta não foram inspecionados no painel e a confirmação não substitui a leitura desses acordos.
 
 As páginas públicas revisadas não especificam uma licença afirmativa e detalhada para manter um cache privado no VPS, transformar dados em candles/indicadores ou guardar dados derivados. A página de planos também não descreve requisitos específicos de atribuição para este caso. Por isso, a conclusão é:
 
@@ -59,4 +59,4 @@ As páginas públicas revisadas não especificam uma licença afirmativa e detal
 
 ## Evidências de conta
 
-docs/alpaca-poc.md contém o teste REST/WebSocket de credenciais e feed IEX. No VPS, o snapshot do worker indicou connected, AAPL subscrito, trade IEX de 4 segundos e barra IEX de 67 segundos no momento da leitura (23/12/2026 17:06 UTC). Os valores de credenciais não são registrados.
+docs/alpaca-poc.md contém o teste REST/WebSocket de credenciais e feed IEX. O titular confirmou que se cadastrou com endereço dos Estados Unidos, sem que o endereço seja guardado nesta documentação. No VPS, o snapshot do worker indicou connected, AAPL subscrito, trade IEX de 4 segundos e barra IEX de 67 segundos no momento da leitura (23/12/2026 17:06 UTC). Após a atualização da integração, o systemd reiniciou o processo, confirmou a subscrição IEX de AAPL e recebeu trade em 23/12/2026 às 17:40 UTC. Os valores de credenciais não são registrados.
