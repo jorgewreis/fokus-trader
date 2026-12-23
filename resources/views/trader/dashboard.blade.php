@@ -80,7 +80,11 @@
                                     <button type="button" class="interval-button" aria-pressed="false" data-interval="5">5 min</button>
                                     <button type="button" class="interval-button" aria-pressed="false" data-interval="15">15 min</button>
                                 </div>
-                                <span class="chart-session">Pregão regular · America/New_York</span>
+                                <div class="chart-actions" aria-label="Controles do gráfico">
+                                    <button type="button" class="chart-action" data-chart-undo disabled>Desfazer</button>
+                                    <button type="button" class="chart-action" data-chart-reset>Restaurar padrão</button>
+                                </div>
+                                <span class="chart-session">Arraste/deslize para navegar · roda/pinça para zoom</span>
                             </div>
                             <div class="chart-canvas" aria-label="Gráfico de candles AAPL com dados IEX">
                                 <div class="chart-grid" aria-hidden="true"></div>
@@ -88,12 +92,22 @@
                                 <div class="chart-empty-state" data-chart-empty-state>
                                     <span class="chart-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 19V9m5 10V5m5 14v-7m5 7V7M3 19.5h18"/></svg></span>
                                     <strong data-chart-message>Aguardando candles IEX</strong>
-                                    <p>O gráfico usa candles reais da Alpaca Basic. A lista de ativos e favoritos será integrada após a seleção por liquidez.</p>
+                                    <p>O gráfico usa candles reais da Alpaca Basic. Arraste para navegar pelo histórico e use roda ou pinça para ajustar o zoom.</p>
                                     <span class="chart-timezone">Horários exibidos no fuso da bolsa</span>
                                 </div>
-                                <span class="chart-axis-label axis-top">—</span><span class="chart-axis-label axis-middle">—</span><span class="chart-axis-label axis-bottom">—</span>
                             </div>
                             <div class="chart-panel-footer"><span><span class="footer-dot" data-chart-footer-dot></span><span data-chart-footer-state>Aguardando worker IEX</span></span><span data-chart-updated>Histórico IEX de até 30 dias</span><span data-chart-countdown aria-live="off"></span></div>
+                        </section>
+
+                        <section class="analysis-panel" aria-labelledby="indicators-heading">
+                            <div class="section-heading-row"><div><h3 id="indicators-heading">Indicadores técnicos</h3><p>Valores e sinais calculados com candles fechados</p></div><span class="analysis-source">IEX · <span data-indicator-symbol>AAPL</span></span></div>
+                            <div class="indicator-settings" aria-label="Configuração de indicadores">
+                                <label><input type="checkbox" data-indicator="sma" checked> Média móvel <input type="number" min="2" max="200" value="20" data-indicator-period="sma" aria-label="Período da média móvel"></label>
+                                <label><input type="checkbox" data-indicator="rsi" checked> RSI <input type="number" min="2" max="100" value="14" data-indicator-period="rsi" aria-label="Período do RSI"></label>
+                                <label><input type="checkbox" data-indicator="macd" checked> MACD <input type="number" min="2" max="50" value="12" data-indicator-period="macdFast" aria-label="Período rápido do MACD"><input type="number" min="5" max="100" value="26" data-indicator-period="macdSlow" aria-label="Período lento do MACD"><input type="number" min="2" max="50" value="9" data-indicator-period="macdSignal" aria-label="Período de sinal do MACD"></label>
+                                <label><input type="checkbox" data-indicator="bollinger" checked> Bollinger <input type="number" min="5" max="100" value="20" data-indicator-period="bollinger" aria-label="Período das Bandas de Bollinger"></label>
+                            </div>
+                            <div class="indicator-plots"><div><strong>RSI</strong><canvas data-rsi-canvas aria-label="Painel do indicador RSI"></canvas><span data-rsi-value>—</span></div><div><strong>MACD</strong><canvas data-macd-canvas aria-label="Painel do indicador MACD"></canvas><span data-macd-value>—</span></div></div>
                         </section>
 
                         <section class="strategies-panel" aria-labelledby="strategies-heading">
@@ -140,7 +154,7 @@
             </section>
 
             <section class="page-panel secondary-panel" id="panel-sinais" data-panel="sinais" aria-labelledby="signals-heading" hidden>
-                <div class="secondary-panel-content"><span class="secondary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 14.2 9l5.8 2.8-5.8 2.2L12 20.5l-2.2-6.5L4 11.8 9.8 9 12 3.5Z"/></svg></span><h2 id="signals-heading">Sinais</h2><p>Sinais serão calculados sobre candles fechados e acompanhados de uma explicação.</p><span class="secondary-note">Aguardando dados confiáveis.</span></div>
+                <div class="signals-page"><div class="section-heading-row"><div><span class="secondary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 14.2 9l5.8 2.8-5.8 2.2-5.8 6.5-2.2-6.5L4 11.8 9.8 9 12 3.5Z"/></svg></span><h2 id="signals-heading">Sinais explicáveis</h2><p>Candles fechados · 50% das condições + 50% da taxa histórica em 5 candles · sem recomendação de investimento.</p></div><div class="signal-filters"><label>Ativo <select data-signal-symbol><option value="all">Todos os ativos</option></select></label><label>Período <select data-signal-period><option value="1">Últimas 24 horas</option><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option></select></label></div></div><div class="signal-list" data-signal-list aria-live="polite"><p class="signal-empty">Aguardando padrões confirmados em candles fechados.</p></div></div>
             </section>
 
             <section class="page-panel secondary-panel" id="panel-historico" data-panel="historico" aria-labelledby="history-heading" hidden>
