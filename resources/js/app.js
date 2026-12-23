@@ -84,6 +84,7 @@ const selectedSymbol = document.querySelector('[data-chart-symbol]')?.textConten
 const chartRegion = document.querySelector('.chart-canvas');
 let marketBars = [];
 let selectedInterval = 1;
+let barsRequestId = 0;
 
 function formatET(value, options = { hour: '2-digit', minute: '2-digit', hour12: false }) {
     return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/New_York', ...options }).format(new Date(value));
@@ -156,8 +157,13 @@ function renderCandles() {
 async function loadBars() {
     if (!chartCanvas || !chartEmptyState) return;
 
+    const requestId = ++barsRequestId;
+    chartCanvas.hidden = true;
+    chartEmptyState.hidden = false;
+    if (chartMessage) chartMessage.textContent = 'Carregando histórico IEX de até 30 dias';
+
     const to = new Date();
-    const from = new Date(to.getTime() - 5 * 24 * 60 * 60 * 1000);
+    const from = new Date(to.getTime() - 30 * 24 * 60 * 60 * 1000);
     const query = new URLSearchParams({
         symbol: selectedSymbol,
         interval: String(selectedInterval),
@@ -169,6 +175,8 @@ async function loadBars() {
         const response = await fetch(`/api/market/iex/bars?${query}`, { headers: { Accept: 'application/json' } });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const payload = await response.json();
+        if (requestId !== barsRequestId) return;
+        if (payload.source !== 'IEX') throw new Error('Unverified market data source');
         marketBars = Array.isArray(payload.bars) ? payload.bars : [];
         if (!marketBars.length) {
             chartCanvas.hidden = true;
@@ -186,6 +194,7 @@ async function loadBars() {
         if (updated) updated.textContent = `Última vela ${formatET(marketBars[marketBars.length - 1].time)} ET`;
         renderCandles();
     } catch {
+        if (requestId !== barsRequestId) return;
         chartCanvas.hidden = true;
         chartEmptyState.hidden = false;
         if (chartMessage) chartMessage.textContent = 'Dados IEX indisponíveis no momento';
