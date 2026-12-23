@@ -9,7 +9,7 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 - **Aplicação web:** Laravel 13, PHP 8.3 e Vite, interface em português.
 - **Persistência:** serviço de banco existente no VPS Hostinger, com banco e credencial exclusivos para o Fokus Trader.
 - **Hospedagem:** mesmo VPS do Fokus Cloud; subdomínio ainda precisa ser escolhido e validado.
-- **Mercado:** Finnhub é o provedor candidato para candles e universo de ações, sujeito à verificação de licença/cobertura e limites da conta.
+- **Mercado:** Alpaca Basic com feed IEX é o provedor escolhido para a fase 1 de simulação. Identificar a origem como IEX e não descrever os dados como consolidados de NYSE/Nasdaq. Finnhub permanece documentado como alternativa não autorizada para candles na conta testada.
 - **Interface:** painel com saldo demo, navegação para mercados, gráficos, estratégias, sinais, histórico e configurações. A lista de ativos será limitada a dez favoritos e atualizada a cada três horas, após fonte/cobertura confirmadas.
 
 ## Regras para integração de dados
@@ -20,7 +20,9 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 4. Selecionar fonte e regra de validade para USD/BRL. Bloquear simulação em USD quando a taxa estiver ausente ou além do limite de idade aprovado.
 5. Calcular velas e indicadores com timestamps em UTC, apresentando sessões no fuso `America/New_York`.
 
-O primeiro adaptador de servidor em `App\\Services\\MarketData\\FinnhubClient` consulta status da bolsa, feriados, símbolos por código MIC e candles de um minuto em janelas de até 30 dias. A chave é lida de `FINNHUB_API_KEY`; não deve ser passada ao navegador. Respostas `no_data` permanecem lacunas e séries com tamanho inválido são rejeitadas. A conexão permanece fora do fluxo de tela até a POC validar acesso, cobertura e limites da conta.
+`App\\Services\\MarketData\\AlpacaMarketDataClient` usa autenticação server-side, força `feed=iex`, lê candles de 1 minuto em páginas e obtém últimas negociações para lotes de até 30 símbolos. Credenciais ficam em `APCA_API_KEY_ID` e `APCA_API_SECRET_KEY`; não devem ser passadas ao navegador. A integração ainda requer credenciais Alpaca válidas e teste real antes de habilitar dados na interface.
+
+O adaptador anterior `App\\Services\\MarketData\\FinnhubClient` fica disponível para POC de status, feriados, símbolos e candles, mas a conta testada não teve acesso a candles. Consulte [finnhub-poc.md](finnhub-poc.md) e [data-provider-options.md](data-provider-options.md).
 
 ## Agregação de candles
 

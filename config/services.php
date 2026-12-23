@@ -24,6 +24,14 @@ return [
         'timeout' => (int) env('FINNHUB_TIMEOUT', 8),
     ],
 
+    'alpaca' => [
+        'data_base_url' => env('ALPACA_DATA_BASE_URL', 'https://data.alpaca.markets/v2'),
+        'api_key_id' => env('APCA_API_KEY_ID'),
+        'api_secret_key' => env('APCA_API_SECRET_KEY'),
+        'feed' => env('ALPACA_DATA_FEED', 'iex'),
+        'timeout' => (int) env('ALPACA_TIMEOUT', 8),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

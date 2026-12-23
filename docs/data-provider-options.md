@@ -17,6 +17,6 @@ Pesquisa inicial para resolver o bloqueio de candles observado na conta Finnhub 
 - [Twelve Data — Individual pricing and terms summary](https://twelvedata.com/pricing)
 - [Finnhub — API documentation](https://finnhub.io/docs/api)
 
-## Encaminhamento
+## Decisão
 
-Não foi validado um plano gratuito com cobertura consolidada de todas as bolsas, candles intraday autorizados, WebSocket em tempo real e permissão para transformar os dados. A opção gratuita mais clara encontrada é Alpaca/IEX e requer aceitar cobertura limitada. Não trocar o provedor nem apresentar dados IEX como consolidados sem essa decisão.
+O usuário selecionou Alpaca Basic para a fase 1, aceitando a limitação de cobertura IEX. A integração está sendo preparada com `feed=iex`; validar credenciais, candles, trades em tempo real e termos da conta antes de habilitar os dados na interface. Não apresentar dados IEX como consolidados de NYSE/Nasdaq.
