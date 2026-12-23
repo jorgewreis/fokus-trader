@@ -1,5 +1,29 @@
 const shell = document.querySelector('[data-app-shell]');
 
+const accessibilityStorageKey = 'fokus-trader-accessibility';
+const accessibilityDefaults = { theme: 'system', textSize: 'medium', contrast: 'default' };
+let accessibilityPreferences = { ...accessibilityDefaults };
+try { accessibilityPreferences = { ...accessibilityDefaults, ...JSON.parse(localStorage.getItem(accessibilityStorageKey) || '{}') }; } catch {}
+function applyAccessibilityPreferences() {
+    const root = document.documentElement;
+    const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true;
+    root.dataset.theme = accessibilityPreferences.theme === 'system' ? (systemDark ? 'dark' : 'dark') : accessibilityPreferences.theme;
+    root.dataset.textSize = accessibilityPreferences.textSize;
+    root.dataset.contrast = accessibilityPreferences.contrast;
+    document.querySelectorAll('[data-accessibility]').forEach((control) => { control.value = accessibilityPreferences[control.dataset.accessibility]; });
+}
+applyAccessibilityPreferences();
+document.querySelectorAll('[data-accessibility]').forEach((control) => {
+    control.addEventListener('change', () => {
+        accessibilityPreferences[control.dataset.accessibility] = control.value;
+        localStorage.setItem(accessibilityStorageKey, JSON.stringify(accessibilityPreferences));
+        applyAccessibilityPreferences();
+        const status = document.querySelector('[data-accessibility-status]');
+        if (status) status.textContent = 'Preferências de acessibilidade salvas neste dispositivo.';
+    });
+});
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', applyAccessibilityPreferences);
+
 const pageNames = {
     mercados: 'Mercados',
     graficos: 'Gráficos',

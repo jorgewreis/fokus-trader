@@ -12,6 +12,28 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 - **Mercado:** Alpaca Basic com feed IEX é o provedor escolhido para a fase 1 de simulação. Identificar a origem como IEX e não descrever os dados como consolidados de NYSE/Nasdaq. Finnhub permanece documentado como alternativa não autorizada para candles na conta testada.
 - **Interface:** painel com saldo demo, navegação para mercados, gráficos, estratégias, sinais, histórico e configurações. A seleção terá até dez ações por bolsa, com revisão a cada três horas e remoção de símbolos sem cobertura adequada.
 
+## Modelo de domínio da fase 1
+
+O modelo conceitual organiza os fluxos, mesmo enquanto a persistência permanece em arquivos JSON privados. Não há tabelas relacionais implantadas nesta fase.
+
+| Entidade conceitual | Responsabilidade e vínculos |
+| --- | --- |
+| Instrument | Símbolo, bolsa, moeda e estado de cobertura; fonte do MarketDataBar e alvo de Favorite, Signal e DemoTrade. |
+| MarketSession | Abertura/fechamento regular de uma bolsa e data, a partir do calendário Alpaca. |
+| MarketDataBar | OHLCV, intervalo, timestamp UTC e origem IEX; agregado a partir de barras base de um minuto. |
+| IndicatorConfig | Tipo, parâmetros e visibilidade dos indicadores aplicados ao gráfico e às regras. |
+| Strategy | Regras de entrada/saída e estado de ativação demo; origina BacktestRun e avaliações de sinal. |
+| Signal | Ativo, instante, direção, condições explicáveis e resultado histórico associado. |
+| BacktestRun | Execução da estratégia sobre candles disponíveis, período, parâmetros e métricas resultantes. |
+| DemoAccount | Saldo BRL, limites diários, fuso e configuração de risco da sessão demo. |
+| DemoTrade | Ativo, direção, stake, horário/duração, cotações e resultado; guarda a taxa USD/BRL usada quando aplicável. |
+| Favorite | Símbolo acompanhado; limite de dez favoritos por usuário. |
+| UserSettings | Preferências de interface, layout, intervalo, acessibilidade e filtros. |
+
+No código atual, saldo, operações demo, estratégias, sinais, favoritos e preferências sincronizados ficam serializados em `storage/app/private/trader-state.json`; o catálogo e o estado do worker têm arquivos próprios. A tabela acima descreve fronteiras conceituais para orientar a futura extração a armazenamento relacional, sem afirmar que tais tabelas já existem. Logs técnicos separados expiram após 30 dias.
+
+A aplicação é um monólito Laravel com rotas HTTP e serviços de domínio em `app/Services`; o adaptador de dados e agregador de candles ficam isolados da interface. O cliente web não recebe credenciais de provedores. Na homologação, o Nginx protege o site e as APIs com autenticação HTTP; HTTPS é fornecido por Cloudflare. A implantação ocorre no VPS Hostinger compartilhado com Fokus Cloud, sob `trader.fokuscloud.com.br`.
+
 ## Regras para integração de dados
 
 1. Não exibir preço, candle, ativo como negociável nem estado de mercado aberto sem origem e horário de atualização verificáveis.
@@ -38,7 +60,7 @@ O adaptador anterior `App\\Services\\MarketData\\FinnhubClient` fica disponível
 
 ## Segurança e configuração
 
-Chaves de provedores devem ficar em variáveis de ambiente no servidor e nunca no bundle do navegador. O `.env` não deve ser versionado. O deploy deve usar HTTPS, sessão segura e usuário de banco com privilégios restritos.
+Chaves de provedores devem ficar em variáveis de ambiente no servidor e nunca no bundle do navegador. O `.env` não deve ser versionado. O deploy deve usar HTTPS e sessão segura. Como a fase 1 ainda não usa banco relacional para o estado demo, os arquivos devem permanecer fora da raiz pública, com permissões restritas ao usuário da aplicação e escrita atômica.
 
 ## Pendências de produto e operação
 
