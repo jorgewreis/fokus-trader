@@ -32,7 +32,8 @@ Chaves de provedores devem ficar em variáveis de ambiente no servidor e nunca n
 
 ## Pendências que bloqueiam dados reais
 
-- Licença, cobertura, limites e endpoints de mercado da conta Finnhub.
+- A POC da conta Finnhub está registrada em [finnhub-poc.md](finnhub-poc.md); candles receberam HTTP 403 e a última cotação disponível no pré-mercado era do fechamento anterior.
+- Confirmar licença, cobertura, limites e acesso a candles intraday da conta Finnhub.
 - Provedor cambial, frequência e tolerância de atraso USD/BRL.
 - Nome do subdomínio, inventário de CPU/RAM/disco do VPS e plano operacional de deploy.
 - Regras finais da simulação: duração de operação, taxas, execução e tratamento de saldo insuficiente.
