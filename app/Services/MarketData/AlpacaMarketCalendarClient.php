@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class AlpacaMarketCalendarClient
 {
-    /** @return array<string, array{open: DateTimeImmutable, close: DateTimeImmutable}> */
+    /** @return array<string, array{open: string, close: string}> */
     public function sessions(DateTimeImmutable $from, DateTimeImmutable $to): array
     {
         $payload = $this->request()->get('/calendar', [
@@ -39,7 +39,7 @@ final class AlpacaMarketCalendarClient
                 continue;
             }
 
-            $sessions[$session['date']] = ['open' => $open, 'close' => $close];
+            $sessions[$session['date']] = ['open' => $open->format(DATE_ATOM), 'close' => $close->format(DATE_ATOM)];
         }
 
         return $sessions;

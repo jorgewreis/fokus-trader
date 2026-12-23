@@ -104,7 +104,7 @@ final class MarketDataController extends Controller
         }
 
         $cacheKey = 'alpaca:minute-bars:'.hash('sha256', $symbol.'|'.$interval.'|'.$from->format(DATE_ATOM).'|'.$to->format(DATE_ATOM));
-        $calendarKey = 'alpaca:calendar:'.hash('sha256', $from->setTimezone(new DateTimeZone('America/New_York'))->format('Y-m-d').'|'.$to->setTimezone(new DateTimeZone('America/New_York'))->format('Y-m-d'));
+        $calendarKey = 'alpaca:calendar:v2:'.hash('sha256', $from->setTimezone(new DateTimeZone('America/New_York'))->format('Y-m-d').'|'.$to->setTimezone(new DateTimeZone('America/New_York'))->format('Y-m-d'));
         $result = Cache::remember($cacheKey, now()->addSeconds(5), function () use ($alpaca, $calendarClient, $aggregator, $symbol, $from, $to, $interval, $calendarKey): array {
             $sessions = Cache::remember($calendarKey, now()->addHours(6), fn (): array => $calendarClient->sessions($from, $to));
             $bars = $alpaca->minuteBars([$symbol], $from, $to)[$symbol] ?? [];
@@ -181,7 +181,8 @@ final class MarketDataController extends Controller
         foreach ($candles as $candle) {
             $localTime = $candle->openTime->setTimezone($timezone);
             $session = $calendar[$localTime->format('Y-m-d')] ?? null;
-            if (! is_array($session) || $candle->openTime < $session['open'] || $candle->openTime >= $session['close']) {
+            if (! is_array($session) || ! is_string($session['open'] ?? null) || ! is_string($session['close'] ?? null)
+                || $candle->openTime < new DateTimeImmutable($session['open']) || $candle->openTime >= new DateTimeImmutable($session['close'])) {
                 continue;
             }
             $byDate[$localTime->format('Y-m-d')][] = $candle;
@@ -189,7 +190,7 @@ final class MarketDataController extends Controller
 
         $result = [];
         foreach ($byDate as $date => $sessionCandles) {
-            $sessionOpen = $calendar[$date]['open'];
+            $sessionOpen = new DateTimeImmutable($calendar[$date]['open']);
             array_push($result, ...$aggregator->aggregate($sessionCandles, $sessionOpen, $interval));
         }
 
@@ -313,16 +314,20 @@ final class MarketDataController extends Controller
         $now = now('UTC');
         $localTime = $current->openTime->setTimezone(new DateTimeZone('America/New_York'));
         $session = $calendar[$localTime->format('Y-m-d')] ?? null;
+        if (! is_array($session) || ! is_string($session['open'] ?? null) || ! is_string($session['close'] ?? null)) {
+            return null;
+        }
         $currentMinute = intdiv($now->timestamp, 60) * 60;
+        $sessionOpen = new DateTimeImmutable($session['open']);
+        $sessionClose = new DateTimeImmutable($session['close']);
         if ($current->openTime < $from || $current->openTime > $to
             || $current->openTime->getTimestamp() !== $currentMinute
             || $lastTradeTime < $now->subSeconds(30)
-            || ! is_array($session) || $current->openTime < $session['open'] || $current->openTime >= $session['close']) {
+            || ! is_array($session) || $current->openTime < $sessionOpen || $current->openTime >= $sessionClose) {
             return null;
         }
 
         $date = $localTime->format('Y-m-d');
-        $sessionOpen = $session['open'];
         $minuteOffset = intdiv($current->openTime->getTimestamp() - $sessionOpen->getTimestamp(), 60);
         $groupStartOffset = intdiv($minuteOffset, $interval) * $interval;
         $groupStart = $sessionOpen->modify('+'.$groupStartOffset.' minutes');
