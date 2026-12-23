@@ -60,7 +60,9 @@ O adaptador anterior `App\\Services\\MarketData\\FinnhubClient` fica disponível
 
 ## Segurança e configuração
 
-Chaves de provedores devem ficar em variáveis de ambiente no servidor e nunca no bundle do navegador. O `.env` não deve ser versionado. O deploy deve usar HTTPS e sessão segura. Como a fase 1 ainda não usa banco relacional para o estado demo, os arquivos devem permanecer fora da raiz pública, com permissões restritas ao usuário da aplicação e escrita atômica.
+A conta pessoal usa o guard de sessão do Laravel. O primeiro cadastro é permitido uma única vez; a verificação por e-mail é obrigatória para abrir a aplicação e as APIs. Recuperação de senha usa o broker nativo, sem registrar tokens ou senhas. Senhas exigem no mínimo 12 caracteres, letras maiúsculas/minúsculas e número; falhas de autenticação são limitadas a cinco por 15 minutos. Sessões usam a tabela `sessions`, expiram após 24 horas sem atividade e são limitadas a duas por conta; a página da conta permite encerrar cada sessão remota.
+
+Chaves de provedores devem ficar em variáveis de ambiente no servidor e nunca no bundle do navegador. O `.env` não deve ser versionado. O deploy deve usar HTTPS e sessão segura. Como a fase 1 ainda não usa banco relacional para o estado demo, os arquivos devem permanecer fora da raiz pública, com permissões restritas ao usuário da aplicação e escrita atômica. SQLite guarda somente a conta, tokens de recuperação e sessões nessa fase.
 
 ## Pendências de produto e operação
 
