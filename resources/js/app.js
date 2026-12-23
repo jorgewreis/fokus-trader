@@ -267,7 +267,7 @@ async function hydrateServerState() {
                 const strategies = JSON.parse(localStorage.getItem(strategiesStorageKey) || '[]');
                 savedStrategies = Array.isArray(strategies) ? strategies : [];
                 const account = JSON.parse(localStorage.getItem(demoAccountStorageKey) || 'null');
-                if (account && typeof account === 'object') demoAccount = { ...demoAccount, ...account, trades: Array.isArray(account.trades) ? account.trades.filter((trade) => trade && typeof trade.id === 'string' && Date.now() - Date.parse(trade.placedAt) <= 30 * 86400_000).slice(-500) : [], notifications: Array.isArray(account.notifications) ? account.notifications.filter((item) => Date.now() - Date.parse(item.createdAt) <= 30 * 86400_000).slice(-200) : [] };
+                if (account && typeof account === 'object') demoAccount = { ...demoAccount, ...account, trades: Array.isArray(account.trades) ? retainDemoTrades(account.trades.filter((trade) => trade && typeof trade.id === 'string')) : [], notifications: Array.isArray(account.notifications) ? account.notifications.filter((item) => Date.now() - Date.parse(item.createdAt) <= 30 * 86400_000).slice(-200) : [] };
                 localStorage.setItem(demoAccountStorageKey, JSON.stringify(demoAccount));
                 favoriteSymbols = JSON.parse(localStorage.getItem(favoriteStorageKey) || '[]');
                 favoriteDetails = JSON.parse(localStorage.getItem(favoriteMetaStorageKey) || '{}');
@@ -524,14 +524,23 @@ const brlFormatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currenc
 const demoFxState = document.querySelector('[data-demo-fx-state]');
 const demoRecent = document.querySelector('[data-demo-recent]');
 function persistDemoAccount() {
-    const cutoff = Date.now() - 30 * 86400_000;
-    demoAccount.trades = demoAccount.trades.filter((trade) => Date.parse(trade.placedAt) >= cutoff).slice(-500);
+    demoAccount.trades = retainDemoTrades(demoAccount.trades);
     demoAccount.notifications = (demoAccount.notifications ?? []).filter((item) => Date.parse(item.createdAt) >= cutoff).slice(-200);
     demoAccount.riskDaily = Object.fromEntries(Object.entries(demoAccount.riskDaily ?? {}).sort(([left], [right]) => left.localeCompare(right)).slice(-45));
     try { localStorage.setItem(demoAccountStorageKey, JSON.stringify(demoAccount)); } catch { /* Keep the current session if browser storage is unavailable. */ }
     queueServerStateSync();
     renderDemoAccount();
     renderHistory();
+}
+
+function retainDemoTrades(trades) {
+    const cutoff = Date.now() - 30 * 86400_000;
+    const active = trades.filter((trade) => trade && ['open', 'pending_quote'].includes(trade.status));
+    const historyLimit = Math.max(0, 500 - active.length);
+    const recentTrades = trades.filter((trade) => trade && !['open', 'pending_quote'].includes(trade.status) && Date.parse(trade.placedAt) >= cutoff);
+    const recent = historyLimit > 0 ? recentTrades.slice(-historyLimit) : [];
+
+    return [...recent, ...active].sort((left, right) => Date.parse(left.placedAt) - Date.parse(right.placedAt));
 }
 
 function renderDemoAccount() {
