@@ -68,6 +68,9 @@ menuButton?.addEventListener('click', () => {
 document.querySelector('[data-mobile-close]')?.addEventListener('click', () => showPanel('mercados'));
 
 const clock = document.querySelector('[data-market-clock]');
+const sessionLabel = document.querySelector('[data-market-session]');
+const sessionSummary = document.querySelector('[data-market-summary]');
+const marketIndicator = document.querySelector('[data-market-indicator]');
 function updateMarketClock() {
     if (!clock) return;
     clock.textContent = `${new Intl.DateTimeFormat('pt-BR', {
@@ -76,6 +79,43 @@ function updateMarketClock() {
 }
 updateMarketClock();
 window.setInterval(updateMarketClock, 30_000);
+
+function formatMarketTime(value) {
+    return new Intl.DateTimeFormat('pt-BR', {
+        timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(new Date(value));
+}
+
+async function loadMarketSession() {
+    try {
+        const response = await fetch('/api/market/sessions', { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = await response.json();
+        const nyse = payload.exchanges?.NYSE;
+        const nasdaq = payload.exchanges?.Nasdaq;
+        if (!nyse || !nasdaq || nyse.status !== nasdaq.status || !['open', 'closed'].includes(nyse.status)) {
+            throw new Error('Market session unavailable');
+        }
+
+        const isOpen = nyse.status === 'open';
+        const nextEvent = isOpen ? nyse.nextClose : nyse.nextOpen;
+        const eventLabel = isOpen ? 'fecha' : 'abre';
+        const sessionText = nextEvent
+            ? `${isOpen ? 'Aberto agora' : 'Fechado'} · ${eventLabel} às ${formatMarketTime(nextEvent)} ET`
+            : (isOpen ? 'Aberto agora' : 'Fechado');
+
+        if (sessionLabel) sessionLabel.textContent = sessionText;
+        if (sessionSummary) sessionSummary.textContent = sessionText;
+        marketIndicator?.classList.toggle('is-open', isOpen);
+        marketIndicator?.classList.toggle('is-closed', !isOpen);
+    } catch {
+        if (sessionLabel) sessionLabel.textContent = 'Status de mercado indisponível';
+        if (sessionSummary) sessionSummary.textContent = 'Status de mercado indisponível';
+        marketIndicator?.classList.remove('is-open', 'is-closed');
+    }
+}
+loadMarketSession();
+window.setInterval(loadMarketSession, 60_000);
 
 const chartCanvas = document.querySelector('[data-chart-canvas]');
 const chartEmptyState = document.querySelector('[data-chart-empty-state]');

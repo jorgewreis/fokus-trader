@@ -26,6 +26,7 @@ return [
 
     'alpaca' => [
         'data_base_url' => env('ALPACA_DATA_BASE_URL', 'https://data.alpaca.markets/v2'),
+        'trading_base_url' => env('ALPACA_TRADING_BASE_URL', 'https://paper-api.alpaca.markets/v2'),
         'api_key_id' => env('APCA_API_KEY_ID'),
         'api_secret_key' => env('APCA_API_SECRET_KEY'),
         'feed' => env('ALPACA_DATA_FEED', 'iex'),

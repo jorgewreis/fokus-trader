@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\MarketDataController;
+use App\Http\Controllers\MarketSessionController;
 
 Route::get('/', function () {
     return view('trader.dashboard');
@@ -15,3 +16,7 @@ Route::prefix('/api/market/iex')->middleware('throttle:20,1')->group(function ()
     Route::get('/trades', [MarketDataController::class, 'latestTrades'])->name('market.iex.trades');
     Route::get('/bars', [MarketDataController::class, 'minuteBars'])->name('market.iex.bars');
 });
+
+Route::get('/api/market/sessions', [MarketSessionController::class, 'status'])
+    ->middleware('throttle:20,1')
+    ->name('market.sessions');

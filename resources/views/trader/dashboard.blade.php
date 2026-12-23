@@ -50,7 +50,7 @@
                 <div><p class="topbar-overline">Fokus Trader</p><h1 data-page-title>Mercados</h1></div>
             </div>
             <div class="topbar-right">
-                <div class="market-clock"><span class="clock-indicator"></span><span>Nova York</span><strong data-market-clock>--:-- ET</strong></div>
+                <div class="market-clock" role="status" aria-live="polite"><span class="clock-indicator" data-market-indicator></span><span class="market-clock-copy"><span>NYSE · Nasdaq</span><strong data-market-clock>--:-- ET</strong><small data-market-session>Confirmando mercado…</small></span></div>
                 <div class="balance-widget"><span>Saldo demo</span><strong>R$ 10.000,00</strong></div>
                 <div class="mode-button" aria-label="Modo de simulação ativo"><span class="mode-icon" aria-hidden="true">◉</span><span>Simulação</span></div>
             </div>
@@ -59,7 +59,7 @@
         <main class="content-area">
             <section class="page-panel is-visible" id="panel-mercados" data-panel="mercados" aria-labelledby="market-heading">
                 <div class="welcome-row">
-                    <div><h2 id="market-heading">Visão de mercado</h2><p>NYSE e Nasdaq · pregão regular</p></div>
+                    <div><h2 id="market-heading">Visão de mercado</h2><p>NYSE e Nasdaq · <span data-market-summary>Confirmando horário de negociação…</span></p></div>
                     <div class="connection-state" role="status" aria-live="polite"><span class="connection-dot" data-provider-dot></span><span data-provider-status>Alpaca IEX conectando</span></div>
                 </div>
 
