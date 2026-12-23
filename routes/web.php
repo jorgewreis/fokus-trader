@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\MarketDataController;
 use App\Http\Controllers\MarketCatalogController;
 use App\Http\Controllers\MarketSessionController;
+use App\Http\Controllers\FxReferenceRateController;
 
 Route::get('/', function () {
     return view('trader.dashboard');
@@ -25,3 +26,7 @@ Route::get('/api/market/sessions', [MarketSessionController::class, 'status'])
 Route::get('/api/market/catalog', [MarketCatalogController::class, 'index'])
     ->middleware('throttle:20,1')
     ->name('market.catalog');
+
+Route::get('/api/market/fx/usd-brl', [FxReferenceRateController::class, 'show'])
+    ->middleware('throttle:20,1')
+    ->name('market.fx.usd-brl');

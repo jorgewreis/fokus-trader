@@ -165,6 +165,27 @@ try {
     const storedSignals = JSON.parse(localStorage.getItem(signalsKey) || '[]');
     if (Array.isArray(storedSignals)) savedSignals = storedSignals.filter((signal) => Date.now() - Date.parse(signal.time) <= 30 * 86400_000).slice(0, 500);
 } catch { savedSignals = []; }
+const strategiesStorageKey = 'fokus-trader-strategies-v1';
+let savedStrategies = [];
+let editingStrategyId = null;
+const lastStrategyBacktest = new Map();
+const demoAccountStorageKey = 'fokus-trader-demo-account-v1';
+let demoAccount = { balanceBrl: 10000, maximumStakeBrl: 1000, trades: [], payoutPercentBySymbol: {} };
+let usdBrlQuote = null;
+const maximumFxAgeMilliseconds = 96 * 60 * 60_000;
+try {
+    const storedStrategies = JSON.parse(localStorage.getItem(strategiesStorageKey) || '[]');
+    if (Array.isArray(storedStrategies)) savedStrategies = storedStrategies.filter((strategy) => strategy && typeof strategy.id === 'string' && typeof strategy.name === 'string');
+} catch { savedStrategies = []; }
+try {
+    const storedAccount = JSON.parse(localStorage.getItem(demoAccountStorageKey) || 'null');
+    if (storedAccount && typeof storedAccount === 'object') demoAccount = {
+        balanceBrl: Math.max(0, Number(storedAccount.balanceBrl) || 0),
+        maximumStakeBrl: Math.max(1, Number(storedAccount.maximumStakeBrl) || 1000),
+        trades: Array.isArray(storedAccount.trades) ? storedAccount.trades.filter((trade) => trade && typeof trade.id === 'string').slice(-500) : [],
+        payoutPercentBySymbol: storedAccount.payoutPercentBySymbol && typeof storedAccount.payoutPercentBySymbol === 'object' ? storedAccount.payoutPercentBySymbol : {},
+    };
+} catch { /* Start a fresh simulated account if browser storage is invalid. */ }
 const favoriteMetaStorageKey = 'fokus-trader-market-favorite-details-v1';
 const removedFavoriteNoticeKey = 'fokus-trader-removed-favorite-notice-v1';
 let favoriteDetails = {};
@@ -269,15 +290,15 @@ function emaAt(values, period) {
     return result;
 }
 
-function calculateIndicators(bars) {
+function calculateIndicators(bars, config = indicatorConfig) {
     const closes = bars.map((bar) => Number(bar.close));
-    const sma = meanAt(closes, indicatorConfig.smaPeriod);
-    const basis = meanAt(closes, indicatorConfig.bollingerPeriod);
+    const sma = meanAt(closes, config.smaPeriod);
+    const basis = meanAt(closes, config.bollingerPeriod);
     const upper = Array(closes.length).fill(null);
     const lower = Array(closes.length).fill(null);
-    for (let index = indicatorConfig.bollingerPeriod - 1; index < closes.length; index++) {
-        const period = closes.slice(index - indicatorConfig.bollingerPeriod + 1, index + 1);
-        const variance = period.reduce((sum, value) => sum + (value - basis[index]) ** 2, 0) / indicatorConfig.bollingerPeriod;
+    for (let index = config.bollingerPeriod - 1; index < closes.length; index++) {
+        const period = closes.slice(index - config.bollingerPeriod + 1, index + 1);
+        const variance = period.reduce((sum, value) => sum + (value - basis[index]) ** 2, 0) / config.bollingerPeriod;
         const deviation = Math.sqrt(variance) * 2;
         upper[index] = basis[index] + deviation;
         lower[index] = basis[index] - deviation;
@@ -288,7 +309,7 @@ function calculateIndicators(bars) {
     const avgGain = Array(closes.length).fill(null);
     const avgLoss = Array(closes.length).fill(null);
     const rsi = Array(closes.length).fill(null);
-    const period = indicatorConfig.rsiPeriod;
+    const period = config.rsiPeriod;
     if (closes.length > period) {
         avgGain[period] = gains.slice(1, period + 1).reduce((a, b) => a + b, 0) / period;
         avgLoss[period] = losses.slice(1, period + 1).reduce((a, b) => a + b, 0) / period;
@@ -298,15 +319,15 @@ function calculateIndicators(bars) {
         }
         for (let index = period; index < closes.length; index++) rsi[index] = avgLoss[index] === 0 ? 100 : 100 - (100 / (1 + avgGain[index] / avgLoss[index]));
     }
-    const fast = emaAt(closes, indicatorConfig.macdFastPeriod);
-    const slow = emaAt(closes, indicatorConfig.macdSlowPeriod);
+    const fast = emaAt(closes, config.macdFastPeriod);
+    const slow = emaAt(closes, config.macdSlowPeriod);
     const macd = closes.map((_, index) => fast[index] === null || slow[index] === null ? null : fast[index] - slow[index]);
     const firstMacdIndex = macd.findIndex(Number.isFinite);
     const macdSignal = Array(macd.length).fill(null);
-    const firstSignalIndex = firstMacdIndex + indicatorConfig.macdSignalPeriod - 1;
+    const firstSignalIndex = firstMacdIndex + config.macdSignalPeriod - 1;
     if (firstSignalIndex < macd.length && firstMacdIndex >= 0) {
-        const multiplier = 2 / (indicatorConfig.macdSignalPeriod + 1);
-        macdSignal[firstSignalIndex] = macd.slice(firstMacdIndex, firstSignalIndex + 1).reduce((sum, value) => sum + value, 0) / indicatorConfig.macdSignalPeriod;
+        const multiplier = 2 / (config.macdSignalPeriod + 1);
+        macdSignal[firstSignalIndex] = macd.slice(firstMacdIndex, firstSignalIndex + 1).reduce((sum, value) => sum + value, 0) / config.macdSignalPeriod;
         for (let index = firstSignalIndex + 1; index < macd.length; index++) macdSignal[index] = (macd[index] - macdSignal[index - 1]) * multiplier + macdSignal[index - 1];
     }
     return { sma, basis, upper, lower, rsi, macd, macdSignal, histogram: macd.map((value, index) => value === null || macdSignal[index] === null ? null : value - macdSignal[index]) };
@@ -379,6 +400,154 @@ function renderSignals() {
         card.append(identity, explanation, confidence); list.append(card);
     });
 }
+
+const brlFormatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const demoFxState = document.querySelector('[data-demo-fx-state]');
+const demoRecent = document.querySelector('[data-demo-recent]');
+function persistDemoAccount() {
+    const cutoff = Date.now() - 30 * 86400_000;
+    demoAccount.trades = demoAccount.trades.filter((trade) => Date.parse(trade.placedAt) >= cutoff).slice(-500);
+    try { localStorage.setItem(demoAccountStorageKey, JSON.stringify(demoAccount)); } catch { /* Keep the current session if browser storage is unavailable. */ }
+    renderDemoAccount();
+}
+
+function renderDemoAccount() {
+    const balance = document.querySelector('[data-demo-balance]');
+    if (balance) balance.textContent = brlFormatter.format(demoAccount.balanceBrl);
+    const balanceInput = document.querySelector('[data-demo-balance-input]');
+    const maximumInput = document.querySelector('[data-demo-maximum-stake]');
+    if (balanceInput && document.activeElement !== balanceInput) balanceInput.value = demoAccount.balanceBrl.toFixed(2);
+    if (maximumInput && document.activeElement !== maximumInput) maximumInput.value = demoAccount.maximumStakeBrl.toFixed(2);
+    const stakeInput = document.querySelector('[data-demo-stake]');
+    if (stakeInput) stakeInput.max = String(demoAccount.maximumStakeBrl);
+    const strategySelect = document.querySelector('[data-demo-strategy]');
+    if (strategySelect) {
+        const selected = strategySelect.value;
+        strategySelect.replaceChildren(new Option('Operação manual', ''), ...savedStrategies.filter((item) => item.active).map((item) => new Option(item.name, item.id)));
+        strategySelect.value = selected;
+    }
+    if (demoRecent) {
+        demoRecent.replaceChildren();
+        const trades = [...demoAccount.trades].sort((a, b) => Date.parse(b.placedAt) - Date.parse(a.placedAt)).slice(0, 10);
+        if (!trades.length) {
+            const empty = document.createElement('small'); empty.textContent = 'Nenhuma operação simulada.'; demoRecent.append(empty);
+        }
+        trades.forEach((trade) => {
+            const row = document.createElement('div'); row.className = `demo-trade-row is-${trade.status}`;
+            const title = document.createElement('strong'); title.textContent = `${trade.symbol} · ${trade.side === 'alta' ? 'Alta' : 'Baixa'} · ${brlFormatter.format(trade.stakeBrl)}`;
+            const detail = document.createElement('small');
+            const resultText = trade.status === 'open' ? `Aberta até ${new Date(trade.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : `${trade.resultLabel} · ${brlFormatter.format(trade.netBrl ?? 0)}`;
+            detail.textContent = `${resultText} · taxa USD/BRL ${Number(trade.fxRate).toFixed(4)} (${trade.fxEffectiveDate})`;
+            row.append(title, detail); demoRecent.append(row);
+        });
+    }
+    const controls = document.querySelectorAll('[data-demo-side]');
+    const freshFx = usdBrlQuote && usdBrlQuote.available && Date.now() - Date.parse(usdBrlQuote.fetchedAt) <= maximumFxAgeMilliseconds;
+    controls.forEach((button) => { button.disabled = !freshFx; });
+    if (!freshFx && demoFxState) {
+        demoFxState.classList.add('is-warning');
+        demoFxState.textContent = 'Operações bloqueadas: cotação diária USD/BRL indisponível ou com mais de 96 horas.';
+    }
+}
+
+async function refreshDemoFxQuote() {
+    if (!demoFxState) return;
+    try {
+        const response = await fetch('/api/market/fx/usd-brl', { headers: { Accept: 'application/json' } });
+        const quote = await response.json();
+        if (!response.ok || quote.available !== true || !Number.isFinite(Number(quote.rate))) throw new Error('quote unavailable');
+        usdBrlQuote = quote;
+        demoFxState.classList.remove('is-warning');
+        demoFxState.textContent = `Taxa de referência diária ${quote.source}: US$ 1 = ${Number(quote.rate).toFixed(4)} BRL · efetiva em ${quote.effectiveDate}. Cotação pode ter atraso de até um dia útil.`;
+        const setting = document.querySelector('[data-settings-fx-status]');
+        if (setting) setting.textContent = `${quote.source} · ${quote.effectiveDate}`;
+    } catch {
+        usdBrlQuote = null;
+        demoFxState.classList.add('is-warning');
+        demoFxState.textContent = 'Operações bloqueadas: cotação diária USD/BRL indisponível ou com mais de 96 horas.';
+        const setting = document.querySelector('[data-settings-fx-status]');
+        if (setting) setting.textContent = 'Cotação indisponível ou vencida';
+    }
+    renderDemoAccount();
+}
+
+async function fetchFreshDemoTrade(symbol) {
+    const response = await fetch(`/api/market/iex/trades?symbols=${encodeURIComponent(symbol)}`, { headers: { Accept: 'application/json' } });
+    if (!response.ok) throw new Error(`Preço IEX indisponível (HTTP ${response.status}).`);
+    const payload = await response.json();
+    const trade = payload.trades?.[symbol];
+    if (!trade || trade.source !== 'IEX' || trade.stale || Date.now() - Date.parse(trade.time) > 30_000 || !Number.isFinite(Number(trade.price))) {
+        throw new Error(`Preço IEX de ${symbol} ausente ou com mais de 30 segundos.`);
+    }
+    return trade;
+}
+
+function settleDemoTrade(trade, price, closedAt) {
+    if (trade.status !== 'open') return;
+    trade.exitPrice = price; trade.settledAt = closedAt;
+    if (Math.abs(price - trade.entryPrice) < 1e-8) {
+        trade.status = 'tie'; trade.resultLabel = 'Empate'; trade.netBrl = 0; demoAccount.balanceBrl += trade.stakeBrl;
+    } else if ((trade.side === 'alta' && price > trade.entryPrice) || (trade.side === 'baixa' && price < trade.entryPrice)) {
+        trade.status = 'win'; trade.resultLabel = 'Acerto'; trade.netBrl = trade.stakeBrl * trade.returnPercent / 100;
+        demoAccount.balanceBrl += trade.stakeBrl + trade.netBrl;
+    } else {
+        trade.status = 'loss'; trade.resultLabel = 'Perda'; trade.netBrl = -trade.stakeBrl;
+    }
+}
+
+async function settleExpiredDemoTrades() {
+    const dueBySymbol = new Map();
+    demoAccount.trades.filter((trade) => trade.status === 'open' && Date.now() >= Date.parse(trade.expiresAt)).forEach((trade) => dueBySymbol.set(trade.symbol, trade));
+    for (const [symbol] of dueBySymbol) {
+        try {
+            const trade = await fetchFreshDemoTrade(symbol);
+            demoAccount.trades.filter((item) => item.status === 'open' && item.symbol === symbol && Date.now() >= Date.parse(item.expiresAt)).forEach((item) => settleDemoTrade(item, Number(trade.price), trade.time));
+        } catch { /* Keep due trades open until an IEX quote is available; never settle from fabricated data. */ }
+    }
+    persistDemoAccount();
+}
+
+document.querySelectorAll('[data-demo-side]').forEach((button) => button.addEventListener('click', async () => {
+    const status = document.querySelector('[data-demo-operation-status]');
+    if (!usdBrlQuote?.available || Date.now() - Date.parse(usdBrlQuote.fetchedAt) > maximumFxAgeMilliseconds) { renderDemoAccount(); return; }
+    const stake = Number(document.querySelector('[data-demo-stake]')?.value);
+    const duration = Number(document.querySelector('[data-demo-duration]')?.value);
+    const returnPercent = Number(document.querySelector('[data-demo-return]')?.value);
+    if (!(stake > 0) || stake > demoAccount.maximumStakeBrl || stake > demoAccount.balanceBrl) {
+        if (status) status.textContent = `O valor deve ser positivo e não pode exceder ${brlFormatter.format(Math.min(demoAccount.maximumStakeBrl, demoAccount.balanceBrl))}.`;
+        return;
+    }
+    button.disabled = true;
+    try {
+        const quote = await fetchFreshDemoTrade(selectedSymbol);
+        const strategyId = document.querySelector('[data-demo-strategy]')?.value || null;
+        const order = { id: crypto.randomUUID?.() ?? `demo-${Date.now()}`, symbol: selectedSymbol, side: button.dataset.demoSide, stakeBrl: Math.round(stake * 100) / 100, durationMinutes: duration, returnPercent: Math.max(0, Math.min(200, returnPercent)), entryPrice: Number(quote.price), entryTime: quote.time, placedAt: new Date().toISOString(), expiresAt: new Date(Date.parse(quote.time) + duration * 60_000).toISOString(), fxRate: usdBrlQuote.rate, fxEffectiveDate: usdBrlQuote.effectiveDate, fxSource: usdBrlQuote.source, usdNotional: Math.round(stake / usdBrlQuote.rate * 100) / 100, strategyId, status: 'open' };
+        demoAccount.balanceBrl = Math.round((demoAccount.balanceBrl - order.stakeBrl) * 100) / 100;
+        demoAccount.trades.push(order); persistDemoAccount();
+        if (status) status.textContent = `${selectedSymbol} · preço IEX ${order.entryPrice.toFixed(2)} USD · valor convertido US$ ${order.usdNotional.toFixed(2)} · vence em ${new Date(order.expiresAt).toLocaleTimeString('pt-BR')}.`;
+    } catch (error) {
+        if (status) status.textContent = error.message;
+    }
+    renderDemoAccount();
+}));
+document.querySelector('[data-demo-return]')?.addEventListener('change', (event) => {
+    const value = Math.max(0, Math.min(200, Number(event.target.value) || 0)); event.target.value = String(value);
+    demoAccount.payoutPercentBySymbol[selectedSymbol] = value; persistDemoAccount();
+});
+document.querySelector('[data-demo-maximum-stake]')?.addEventListener('change', (event) => {
+    demoAccount.maximumStakeBrl = Math.max(1, Number(event.target.value) || 1); event.target.value = demoAccount.maximumStakeBrl.toFixed(2); persistDemoAccount();
+});
+document.querySelector('[data-reset-demo-account]')?.addEventListener('click', () => {
+    if (demoAccount.trades.some((trade) => trade.status === 'open')) { window.alert('Aguarde as operações abertas serem liquidadas antes de redefinir o saldo.'); return; }
+    const chosenBalance = Math.max(0, Number(document.querySelector('[data-demo-balance-input]')?.value) || 0);
+    if (!window.confirm(`Redefinir o saldo demo para ${brlFormatter.format(chosenBalance)}? O histórico será mantido.`)) return;
+    demoAccount.balanceBrl = chosenBalance; persistDemoAccount();
+});
+document.querySelector('[data-demo-return]')?.addEventListener('focus', (event) => { event.target.value = String(demoAccount.payoutPercentBySymbol[selectedSymbol] ?? 80); });
+renderDemoAccount();
+refreshDemoFxQuote();
+window.setInterval(refreshDemoFxQuote, 3 * 60 * 60_000);
+window.setInterval(settleExpiredDemoTrades, 15_000);
 
 function detectPattern(previous, current, older = null) {
     if (!previous || !current) return null;
@@ -466,6 +635,300 @@ function evaluateSignals(bars) {
         persistSignals();
     }
 }
+
+function strategyIndicators(strategy) {
+    return {
+        ...defaultIndicatorConfig,
+        smaPeriod: Number(strategy.smaPeriod ?? 20),
+        rsiPeriod: Number(strategy.rsiPeriod ?? 14),
+        bollingerPeriod: Number(strategy.bollingerPeriod ?? 20),
+        macdFastPeriod: Number(strategy.macdFast ?? 12),
+        macdSlowPeriod: Number(strategy.macdSlow ?? 26),
+        macdSignalPeriod: Number(strategy.macdSignal ?? 9),
+    };
+}
+
+function strategySignalAt(strategy, index, bars, indicators) {
+    const candidates = [];
+    const conditions = strategy.conditions ?? {};
+    if (conditions.rsiEnabled) {
+        const value = indicators.rsi[index];
+        if (Number.isFinite(value)) {
+            const triggered = conditions.rsiDirection === 'overbought' ? value >= Number(conditions.rsiThreshold) : value <= Number(conditions.rsiThreshold);
+            if (triggered) candidates.push({ name: `RSI ${value.toFixed(1)}`, direction: conditions.rsiDirection === 'overbought' ? 'baixa' : 'alta' });
+        }
+    }
+    if (conditions.macdEnabled) {
+        const previous = indicators.histogram[index - 1];
+        const current = indicators.histogram[index];
+        const triggered = conditions.macdDirection === 'down'
+            ? Number.isFinite(previous) && Number.isFinite(current) && previous >= 0 && current < 0
+            : Number.isFinite(previous) && Number.isFinite(current) && previous <= 0 && current > 0;
+        if (triggered) candidates.push({ name: conditions.macdDirection === 'down' ? 'MACD cruzou para baixo' : 'MACD cruzou para cima', direction: conditions.macdDirection === 'down' ? 'baixa' : 'alta' });
+    }
+    if (conditions.patternEnabled) {
+        const pattern = detectPattern(bars[index - 1], bars[index], bars[index - 2] ?? null);
+        if (pattern?.key === conditions.pattern) candidates.push({ name: pattern.name, direction: pattern.direction });
+    }
+    const enabledCount = Number(Boolean(conditions.rsiEnabled)) + Number(Boolean(conditions.macdEnabled)) + Number(Boolean(conditions.patternEnabled));
+    if (enabledCount === 0 || candidates.length === 0) return null;
+    if (strategy.logic === 'all' && candidates.length !== enabledCount) return null;
+    const counts = new Map();
+    candidates.forEach((candidate) => counts.set(candidate.direction, (counts.get(candidate.direction) ?? 0) + 1));
+    if (strategy.logic === 'all' && counts.size > 1) return null;
+    const direction = [...counts.entries()].sort((left, right) => right[1] - left[1])[0][0];
+    return { direction, conditions: candidates.filter((candidate) => candidate.direction === direction).map((candidate) => candidate.name) };
+}
+
+function runStrategyBacktest(strategy, candles = marketBars, intervalMinutes = selectedInterval) {
+    const bars = candles.filter((bar) => !bar.forming && ['open', 'high', 'low', 'close'].every((field) => Number.isFinite(Number(bar[field]))) && Number.isFinite(Date.parse(bar.time)))
+        .map((bar) => ({ ...bar, open: Number(bar.open), high: Number(bar.high), low: Number(bar.low), close: Number(bar.close), volume: Number(bar.volume ?? 0) }));
+    const result = { samples: 0, wins: 0, losses: 0, ties: 0, hitRate: 0, simulatedProfit: 0, maximumLosingStreak: 0, skipped: 0, bars: bars.length, symbol: strategy.symbol, durationMinutes: Number(strategy.duration), returnPercent: Number(strategy.returnPercent ?? 80) };
+    if (bars.length < 2) return { ...result, status: 'Sem histórico IEX disponível para o ativo.' };
+    const duration = Number(strategy.duration);
+    if (![1, 2, 5, 15].includes(duration) || duration % intervalMinutes !== 0) return { ...result, status: `Duração de ${duration} min não pode ser avaliada sem interpolação com candles de ${intervalMinutes} min.` };
+    const candlesToHold = duration / intervalMinutes;
+    const indicators = calculateIndicators(bars, strategyIndicators(strategy));
+    const outcomes = [];
+    let losingStreak = 0;
+    for (let index = 1; index + candlesToHold < bars.length; index++) {
+        const signal = strategySignalAt(strategy, index, bars, indicators);
+        if (!signal) continue;
+        const entryIndex = index + 1;
+        const exitIndex = index + candlesToHold;
+        const sessionDate = new Date(bars[index].time).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+        let contiguous = true;
+        for (let cursor = index; cursor <= exitIndex; cursor++) {
+            if (new Date(bars[cursor].time).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) !== sessionDate
+                || (cursor > index && Date.parse(bars[cursor].time) - Date.parse(bars[cursor - 1].time) !== intervalMinutes * 60_000)) {
+                contiguous = false;
+                break;
+            }
+        }
+        if (!contiguous) { result.skipped += 1; continue; }
+        const entry = bars[entryIndex].open;
+        const exit = bars[exitIndex].close;
+        const outcome = signal.direction === 'alta' ? Math.sign(exit - entry) : Math.sign(entry - exit);
+        result.samples += 1;
+        if (outcome > 0) { result.wins += 1; losingStreak = 0; result.simulatedProfit += 100 * result.returnPercent / 100; }
+        else if (outcome < 0) { result.losses += 1; losingStreak += 1; result.maximumLosingStreak = Math.max(result.maximumLosingStreak, losingStreak); result.simulatedProfit -= 100; }
+        else { result.ties += 1; losingStreak = 0; }
+        outcomes.push({ time: bars[index].time, direction: signal.direction, entry, exit, result: outcome, rule: signal.conditions });
+    }
+    const decisive = result.wins + result.losses;
+    result.hitRate = decisive ? (result.wins / decisive) * 100 : 0;
+    result.status = result.samples ? `${result.samples} operações avaliadas${result.skipped ? ` · ${result.skipped} janelas descartadas por lacunas/sessão` : ''}.` : 'Nenhum sinal com candles contínuos e resultado observável nesta janela.';
+    result.outcomes = outcomes.slice(-300);
+    result.ranAt = new Date().toISOString();
+    return result;
+}
+
+async function fetchStrategyBacktest(strategy) {
+    const to = new Date(); const from = new Date(to.getTime() - 30 * 86400_000);
+    const query = new URLSearchParams({ symbol: strategy.symbol, interval: '1', from: from.toISOString(), to: to.toISOString() });
+    const response = await fetch(`/api/market/iex/bars?${query}`, { headers: { Accept: 'application/json' } });
+    if (!response.ok) throw new Error(`Não foi possível carregar o backtest de ${strategy.symbol} (HTTP ${response.status}).`);
+    const payload = await response.json();
+    if (payload.source !== 'IEX' || !Array.isArray(payload.bars)) throw new Error('A fonte do histórico não foi validada como IEX.');
+    strategy.backtest = runStrategyBacktest(strategy, payload.bars, 1);
+    strategy.updatedAt = new Date().toISOString();
+    lastStrategyBacktest.set(strategy.id, `${strategy.symbol}:${payload.bars.at(-1)?.time ?? ''}`);
+    return strategyPasses(strategy);
+}
+
+function strategyPasses(strategy, backtest = strategy.backtest) {
+    return Boolean(backtest?.samples > 0
+        && backtest.hitRate >= Number(strategy.minimumWinRate)
+        && backtest.simulatedProfit >= Number(strategy.minimumProfit)
+        && backtest.maximumLosingStreak <= Number(strategy.maximumLosingStreak));
+}
+
+function persistStrategies() {
+    try { localStorage.setItem(strategiesStorageKey, JSON.stringify(savedStrategies)); } catch { /* Keep strategies in memory when browser storage is unavailable. */ }
+    renderStrategies();
+    renderDemoAccount();
+}
+
+function showStrategyNotice(message, warning = false) {
+    const notice = document.querySelector('[data-strategy-notice]');
+    if (!notice) return;
+    notice.textContent = message;
+    notice.classList.toggle('is-warning', warning);
+    notice.hidden = false;
+}
+
+function renderStrategies() {
+    const list = document.querySelector('[data-strategy-list]');
+    if (!list) return;
+    list.replaceChildren();
+    if (!savedStrategies.length) {
+        const empty = document.createElement('p'); empty.className = 'strategy-list-empty'; empty.textContent = 'Nenhuma estratégia criada. Escolha um modelo pronto ou comece do zero.'; list.append(empty);
+    }
+    savedStrategies.forEach((strategy) => {
+        const active = Boolean(strategy.active);
+        const passing = strategyPasses(strategy);
+        const card = document.createElement('article'); card.className = `strategy-card ${active ? 'is-active' : (strategy.backtest?.samples ? '' : 'is-blocked')}`;
+        const identity = document.createElement('div');
+        const title = document.createElement('h3'); title.textContent = `${strategy.name} · ${strategy.symbol}`;
+        const description = document.createElement('p'); description.textContent = strategy.description || `${strategy.logic === 'all' ? 'Todas as' : 'Qualquer'} condição configurada · ${strategy.duration} min`;
+        const state = document.createElement('small'); state.textContent = active ? 'Ativa em modo demo' : (strategy.backtest?.samples ? (passing ? 'Apta para ativação' : 'Bloqueada pelos critérios mínimos') : (strategy.backtest?.status ?? 'Backtest ainda não executado'));
+        identity.append(title, description, state);
+        const metrics = document.createElement('div'); metrics.className = 'strategy-metrics';
+        const backtest = strategy.backtest;
+        if (backtest?.samples) {
+            [
+                `${backtest.samples} operações`, `Acerto ${backtest.hitRate.toFixed(2)}%`,
+                `Resultado ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(backtest.simulatedProfit)}`,
+                `Máx. sequência ${backtest.maximumLosingStreak}`,
+            ].forEach((text) => { const metric = document.createElement('strong'); metric.textContent = text; metrics.append(metric); });
+        } else {
+            const status = document.createElement('small'); status.textContent = backtest?.status ?? 'Sem backtest'; metrics.append(status);
+        }
+        const actions = document.createElement('div'); actions.className = 'strategy-card-actions';
+        const toggleLabel = document.createElement('label'); toggleLabel.className = 'strategy-toggle';
+        const toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.checked = active; toggle.disabled = !active && !passing; toggle.dataset.strategyToggle = strategy.id;
+        toggleLabel.append(toggle, document.createTextNode(active ? 'Ativa' : 'Ativar'));
+        const edit = document.createElement('button'); edit.type = 'button'; edit.dataset.editStrategy = strategy.id; edit.textContent = 'Editar';
+        const rerun = document.createElement('button'); rerun.type = 'button'; rerun.dataset.runStrategy = strategy.id; rerun.textContent = 'Executar backtest';
+        const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.deleteStrategy = strategy.id; remove.textContent = 'Excluir';
+        actions.append(toggleLabel, edit, rerun, remove);
+        card.append(identity, metrics, actions); list.append(card);
+    });
+    const activeCount = savedStrategies.filter((strategy) => strategy.active).length;
+    const count = document.querySelector('[data-active-strategy-count]');
+    const summary = document.querySelector('[data-strategy-summary]');
+    if (count) count.textContent = activeCount ? `${activeCount} estratégia${activeCount === 1 ? '' : 's'} ativa${activeCount === 1 ? '' : 's'}` : 'Nenhuma estratégia ativa';
+    if (summary) summary.textContent = activeCount ? 'Estratégias habilitadas para operações do modo demo.' : 'Crie regras, faça o backtest e defina os critérios de ativação.';
+}
+
+const strategyForm = document.querySelector('[data-strategy-form]');
+function openStrategyForm(strategy = null, template = null) {
+    if (!strategyForm) return;
+    editingStrategyId = strategy?.id ?? null;
+    strategyForm.reset();
+    strategyForm.hidden = false;
+    document.querySelector('[data-strategy-form-title]').textContent = strategy ? 'Editar estratégia' : 'Nova estratégia';
+    strategyForm.elements.name.value = strategy?.name ?? '';
+    strategyForm.elements.symbol.value = strategy?.symbol ?? selectedSymbol;
+    strategyForm.elements.description.value = strategy?.description ?? '';
+    const conditions = strategy?.conditions ?? {};
+    strategyForm.elements.rsiEnabled.checked = Boolean(conditions.rsiEnabled);
+    strategyForm.elements.rsiDirection.value = conditions.rsiDirection ?? 'oversold';
+    strategyForm.elements.rsiThreshold.value = conditions.rsiThreshold ?? 30;
+    strategyForm.elements.rsiPeriod.value = strategy?.rsiPeriod ?? 14;
+    strategyForm.elements.macdEnabled.checked = Boolean(conditions.macdEnabled);
+    strategyForm.elements.macdDirection.value = conditions.macdDirection ?? 'up';
+    strategyForm.elements.macdFast.value = strategy?.macdFast ?? 12;
+    strategyForm.elements.macdSlow.value = strategy?.macdSlow ?? 26;
+    strategyForm.elements.patternEnabled.checked = Boolean(conditions.patternEnabled);
+    strategyForm.elements.pattern.value = conditions.pattern ?? 'bullish-engulfing';
+    strategyForm.elements.logic.value = strategy?.logic ?? 'all';
+    strategyForm.elements.minimumWinRate.value = strategy?.minimumWinRate ?? 55;
+    strategyForm.elements.minimumProfit.value = strategy?.minimumProfit ?? 0;
+    strategyForm.elements.maximumLosingStreak.value = strategy?.maximumLosingStreak ?? 5;
+    strategyForm.elements.duration.value = String(strategy?.duration ?? 1);
+    strategyForm.elements.returnPercent.value = strategy?.returnPercent ?? 80;
+    if (template) {
+        const presets = {
+            rsi: { name: 'RSI · reversão', description: 'Procura condições de sobrevenda para movimento de alta.', rsiEnabled: true, rsiDirection: 'oversold', patternEnabled: false },
+            macd: { name: 'MACD · momentum', description: 'Procura cruzamentos de momentum do MACD.', macdEnabled: true, macdDirection: 'up', patternEnabled: false },
+            candles: { name: 'Engolfo de alta', description: 'Procura o padrão de reversão de engolfo de alta.', patternEnabled: true, pattern: 'bullish-engulfing', rsiEnabled: false },
+        };
+        const preset = presets[template];
+        if (preset) {
+            strategyForm.elements.name.value = preset.name; strategyForm.elements.description.value = preset.description;
+            strategyForm.elements.rsiEnabled.checked = Boolean(preset.rsiEnabled);
+            strategyForm.elements.rsiDirection.value = preset.rsiDirection ?? 'oversold';
+            strategyForm.elements.macdEnabled.checked = Boolean(preset.macdEnabled);
+            strategyForm.elements.macdDirection.value = preset.macdDirection ?? 'up';
+            strategyForm.elements.patternEnabled.checked = Boolean(preset.patternEnabled);
+            strategyForm.elements.pattern.value = preset.pattern ?? 'bullish-engulfing';
+            strategyForm.elements.logic.value = 'all';
+        }
+    }
+    document.querySelector('[data-backtest-status]').textContent = `Backtest será executado com candles fechados de ${strategyForm.elements.symbol.value} (até 30 dias).`;
+    strategyForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function refreshStrategyBacktests() {
+    let changed = false;
+    for (const strategy of savedStrategies.filter((item) => item.symbol === selectedSymbol)) {
+        const candleTime = marketBars.at(-1)?.time;
+        const key = `${strategy.symbol}:${candleTime ?? ''}`;
+        if (!candleTime || lastStrategyBacktest.get(strategy.id) === key) continue;
+        try {
+            await fetchStrategyBacktest(strategy);
+            if (strategy.active && !strategyPasses(strategy)) {
+                strategy.active = false;
+                showStrategyNotice(`${strategy.name} foi desativada: o backtest não atingiu todos os critérios configurados.`, true);
+            }
+            changed = true;
+        } catch { /* Keep the most recent verified backtest when the provider is temporarily unavailable. */ }
+    }
+    if (changed) persistStrategies();
+}
+
+document.querySelector('[data-new-strategy]')?.addEventListener('click', () => openStrategyForm());
+document.querySelector('[data-cancel-strategy]')?.addEventListener('click', () => { strategyForm.hidden = true; editingStrategyId = null; });
+document.querySelectorAll('[data-strategy-template]').forEach((button) => button.addEventListener('click', () => openStrategyForm(null, button.dataset.strategyTemplate)));
+strategyForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const data = new FormData(strategyForm);
+    const strategy = {
+        ...(savedStrategies.find((item) => item.id === editingStrategyId) ?? {}),
+        id: editingStrategyId ?? (crypto.randomUUID?.() ?? `strategy-${Date.now()}`),
+        name: String(data.get('name')).trim(), symbol: String(data.get('symbol')).trim().toUpperCase(), description: String(data.get('description')).trim(),
+        conditions: { rsiEnabled: data.has('rsiEnabled'), rsiDirection: data.get('rsiDirection'), rsiThreshold: Number(data.get('rsiThreshold')), macdEnabled: data.has('macdEnabled'), macdDirection: data.get('macdDirection'), patternEnabled: data.has('patternEnabled'), pattern: data.get('pattern') },
+        rsiPeriod: Number(data.get('rsiPeriod')), macdFast: Number(data.get('macdFast')), macdSlow: Number(data.get('macdSlow')),
+        logic: data.get('logic'), duration: Number(data.get('duration')), minimumWinRate: Number(data.get('minimumWinRate')),
+        minimumProfit: Number(data.get('minimumProfit')), maximumLosingStreak: Number(data.get('maximumLosingStreak')),
+        returnPercent: Number(data.get('returnPercent')),
+    };
+    if (!strategy.conditions.rsiEnabled && !strategy.conditions.macdEnabled && !strategy.conditions.patternEnabled) {
+        showStrategyNotice('Selecione ao menos uma condição de RSI, MACD ou padrão de vela.', true); return;
+    }
+    const previous = savedStrategies.find((item) => item.id === strategy.id);
+    strategy.active = Boolean(previous?.active);
+    const status = document.querySelector('[data-backtest-status]');
+    if (status) status.textContent = `Carregando até 30 dias de candles IEX de 1 minuto para ${strategy.symbol}…`;
+    try { await fetchStrategyBacktest(strategy); }
+    catch (error) { showStrategyNotice(error.message, true); if (status) status.textContent = error.message; return; }
+    if (previous) savedStrategies = savedStrategies.map((item) => item.id === strategy.id ? strategy : item);
+    else savedStrategies.unshift(strategy);
+    persistStrategies();
+    strategyForm.hidden = true;
+    editingStrategyId = null;
+    const result = strategy.backtest;
+    showStrategyNotice(result.samples ? `Backtest concluído: ${result.samples} operações, ${result.hitRate.toFixed(2)}% de acerto e resultado simulado de ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(result.simulatedProfit)}.` : result.status, !result.samples || !strategyPasses(strategy));
+    if (status) status.textContent = result.status;
+});
+document.querySelector('[data-strategy-list]')?.addEventListener('click', (event) => {
+    const edit = event.target.closest('[data-edit-strategy]');
+    const rerun = event.target.closest('[data-run-strategy]');
+    const remove = event.target.closest('[data-delete-strategy]');
+    if (edit) openStrategyForm(savedStrategies.find((item) => item.id === edit.dataset.editStrategy));
+    if (rerun) {
+        const strategy = savedStrategies.find((item) => item.id === rerun.dataset.runStrategy);
+        if (!strategy) return;
+        rerun.disabled = true;
+        fetchStrategyBacktest(strategy).then(() => { persistStrategies(); showStrategyNotice(strategy.backtest.status, !strategyPasses(strategy)); }).catch((error) => showStrategyNotice(error.message, true)).finally(() => { rerun.disabled = false; });
+    }
+    if (remove) {
+        if (!window.confirm('Excluir esta estratégia e seu último resultado de backtest?')) return;
+        savedStrategies = savedStrategies.filter((item) => item.id !== remove.dataset.deleteStrategy); persistStrategies();
+    }
+});
+document.querySelector('[data-strategy-list]')?.addEventListener('change', (event) => {
+    const toggle = event.target.closest('[data-strategy-toggle]');
+    if (!toggle) return;
+    const strategy = savedStrategies.find((item) => item.id === toggle.dataset.strategyToggle);
+    if (!strategy) return;
+    if (toggle.checked && !strategyPasses(strategy)) {
+        toggle.checked = false; showStrategyNotice('A estratégia não atingiu todos os critérios mínimos do backtest.', true); return;
+    }
+    strategy.active = toggle.checked; persistStrategies();
+});
+renderStrategies();
 
 document.querySelectorAll('[data-indicator]').forEach((control) => control.addEventListener('change', () => {
     rememberLayout(); indicatorConfig[control.dataset.indicator] = control.checked; saveLayout(); renderCandles();
@@ -676,6 +1139,7 @@ async function loadBars() {
         chartCanvas.hidden = false;
         chartEmptyState.hidden = true;
         evaluateSignals(marketBars);
+        refreshStrategyBacktests();
         const footer = document.querySelector('[data-chart-footer-state]');
         const updated = document.querySelector('[data-chart-updated]');
         const latestTime = Date.parse(formingBar?.time ?? marketBars.at(-1)?.time ?? '');

@@ -17,7 +17,7 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 1. Não exibir preço, candle, ativo como negociável nem estado de mercado aberto sem origem e horário de atualização verificáveis.
 2. Expor claramente desconexão, atraso ou cobertura insuficiente. A interface identifica a origem IEX e deixa visíveis os estados sem dados.
 3. Confirmar termos/licença aplicáveis ao Alpaca Basic IEX para exibição, processamento e armazenamento. Não chamar o feed de consolidado e não ativar fallback sem validar a outra fonte.
-4. Selecionar fonte e regra de validade para USD/BRL. Bloquear simulação em USD quando a taxa estiver ausente ou além do limite de idade aprovado.
+4. USD/BRL usa taxa de referência diária Frankfurter baseada no BCE. Consultar a cada três horas, mostrar a data efetiva e avisar que pode haver atraso de um dia útil. Bloquear simulação em USD quando a cotação estiver ausente ou tiver mais de 96 horas; registrar taxa, fonte e data efetiva congeladas no trade.
 5. Calcular velas e indicadores com timestamps em UTC, apresentando sessões no fuso `America/New_York`.
 
 `App\\Services\\MarketData\\AlpacaMarketDataClient` usa autenticação server-side, força `feed=iex`, lê candles de 1 minuto em páginas e obtém últimas negociações para lotes de até 30 símbolos. Credenciais ficam em `APCA_API_KEY_ID` e `APCA_API_SECRET_KEY`; não devem ser passadas ao navegador. REST e WebSocket foram validados com credenciais reais; ver [alpaca-poc.md](alpaca-poc.md). A interface verifica a idade do último trade e identifica a origem IEX.
@@ -43,7 +43,7 @@ Chaves de provedores devem ficar em variáveis de ambiente no servidor e nunca n
 - A POC da conta Finnhub está registrada em [finnhub-poc.md](finnhub-poc.md); candles receberam HTTP 403 e a última cotação disponível no pré-mercado era do fechamento anterior.
 - Confirmar termos/licença aplicáveis ao Alpaca IEX para exibição, processamento e armazenamento. A conexão está validada; Alpaca Basic é IEX em tempo real, não cobertura consolidada das bolsas.
 - Fechar o catálogo de ativos por volume médio e cobertura observados no plano IEX.
-- Provedor cambial, frequência e tolerância de atraso USD/BRL.
+- A conta demo e estratégias estão em `localStorage` nesta etapa; para compartilhar dados entre dispositivos é necessário concluir persistência autenticada em banco.
 - Inventário de CPU/RAM/disco do VPS e estratégia de persistência isolada para o Fokus Trader.
 - Regras finais da simulação: duração de operação, taxas, execução e tratamento de saldo insuficiente.
 

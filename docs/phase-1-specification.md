@@ -77,7 +77,7 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 
 ## Decisões ainda abertas
 
-- Fonte de câmbio USD/BRL, idade máxima aceita e comportamento quando faltar cotação.
+- Fonte USD/BRL definida: Frankfurter, taxa de referência diária baseada no BCE, sem chave de API; consultar a cada três horas e exibir a data efetiva. Avisar que pode haver atraso de um dia útil. Bloquear operações em USD se a cotação não estiver disponível ou tiver mais de 96 horas; arredondar o valor convertido para centavos e congelar taxa, fonte e data efetiva no registro de cada operação.
 - Licença e condições específicas de exibição/processamento/armazenamento do Alpaca IEX para a implantação pretendida.
 - Catálogo final de ativos elegíveis conforme dados e volumes observados.
 - Métricas e critérios padrão definitivos das estratégias e parâmetros de indicadores.
@@ -98,3 +98,4 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 
 - Alpaca REST e WebSocket IEX autenticados no VPS; endpoint de candles de 30 dias validado com resposta real.
 - Aplicação publicada em `trader.fokuscloud.com.br`, sob autenticação de homologação.
+- Estratégias e simulações iniciais usam armazenamento local do navegador; não são compartilhadas entre dispositivos. As operações demo usam preço IEX recente, saldo BRL, duração de 1/2/5/15 minutos e liquidação por cotação IEX observada depois do vencimento. Não enviam ordens reais.

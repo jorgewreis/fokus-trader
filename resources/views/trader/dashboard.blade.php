@@ -51,7 +51,7 @@
             </div>
             <div class="topbar-right">
                 <div class="market-clock" role="status" aria-live="polite"><span class="clock-indicator" data-market-indicator></span><span class="market-clock-copy"><span>NYSE · Nasdaq</span><strong data-market-clock>--:-- ET</strong><small data-market-session>Confirmando mercado…</small></span></div>
-                <div class="balance-widget"><span>Saldo demo</span><strong>R$ 10.000,00</strong></div>
+                <div class="balance-widget"><span>Saldo demo</span><strong data-demo-balance>R$ 10.000,00</strong></div>
                 <div class="mode-button" aria-label="Modo de simulação ativo"><span class="mode-icon" aria-hidden="true">◉</span><span>Simulação</span></div>
             </div>
         </header>
@@ -110,6 +110,18 @@
                             <div class="indicator-plots"><div><strong>RSI</strong><canvas data-rsi-canvas aria-label="Painel do indicador RSI"></canvas><span data-rsi-value>—</span></div><div><strong>MACD</strong><canvas data-macd-canvas aria-label="Painel do indicador MACD"></canvas><span data-macd-value>—</span></div></div>
                         </section>
 
+                        <section class="demo-panel" aria-labelledby="demo-heading">
+                            <h3 id="demo-heading">Operação simulada · <span data-demo-symbol>AAPL</span></h3>
+                            <div class="demo-quote-state" data-demo-fx-state role="status" aria-live="polite">Operações em USD bloqueadas até definir a cotação USD/BRL.</div>
+                            <label>Valor em reais<input type="number" min="1" max="1000" step="0.01" value="100" data-demo-stake></label>
+                            <label>Duração<select data-demo-duration><option value="1">1 minuto</option><option value="2">2 minutos</option><option value="5">5 minutos</option><option value="15">15 minutos</option></select></label>
+                            <label>Retorno por acerto (%)<input type="number" min="0" max="200" step="1" value="80" data-demo-return></label>
+                            <label>Estratégia<select data-demo-strategy><option value="">Operação manual</option></select></label>
+                            <div class="demo-actions"><button type="button" data-demo-side="alta" disabled>Simular compra · alta</button><button type="button" data-demo-side="baixa" disabled>Simular venda · baixa</button></div>
+                            <p class="demo-operation-status" data-demo-operation-status>O modo demo não envia ordens à corretora.</p>
+                            <div class="demo-recent" data-demo-recent aria-live="polite"></div>
+                        </section>
+
                         <section class="strategies-panel" aria-labelledby="strategies-heading">
                             <div class="section-heading-row">
                                 <div><h3 id="strategies-heading">Estratégias</h3><p>Regras configuradas para o modo simulação</p></div>
@@ -117,7 +129,7 @@
                             </div>
                             <div class="strategy-empty-row">
                                 <div class="strategy-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 6h5m4 0h5M7.5 6v5.5m9-5.5v5.5M5 18h5m4 0h5m-7-6.5h4m-2-2v4"/></svg></div>
-                                <div class="strategy-empty-copy"><strong>Nenhuma estratégia configurada</strong><span>Estratégias e backtests serão habilitados após a conexão dos dados.</span></div>
+                                <div class="strategy-empty-copy"><strong data-active-strategy-count>Nenhuma estratégia ativa</strong><span data-strategy-summary>Crie regras, faça o backtest e defina os critérios de ativação.</span></div>
                                 <button class="subtle-button" type="button" data-nav-link="estrategias">Abrir estratégias</button>
                             </div>
                         </section>
@@ -150,7 +162,23 @@
             </section>
 
             <section class="page-panel secondary-panel" id="panel-estrategias" data-panel="estrategias" aria-labelledby="strategies-page-heading" hidden>
-                <div class="secondary-panel-content"><span class="secondary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 6h5m4 0h5M7.5 6v5.5m9-5.5v5.5M5 18h5m4 0h5m-7-6.5h4m-2-2v4"/></svg></span><h2 id="strategies-page-heading">Estratégias</h2><p>Estratégias prontas, editor visual e backtest entram depois da integração de dados.</p><span class="secondary-note">Nenhuma estratégia foi adicionada.</span></div>
+                <div class="strategies-page">
+                    <div class="section-heading-row"><div><span class="secondary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 6h5m4 0h5M7.5 6v5.5m9-5.5v5.5M5 18h5m4 0h5m-7-6.5h4m-2-2v4"/></svg></span><h2 id="strategies-page-heading">Estratégias</h2><p>Crie regras combinadas e avalie o histórico IEX antes de ativar no modo demo.</p></div><button class="primary-action" type="button" data-new-strategy>+ Nova estratégia</button></div>
+                    <p class="strategy-notice" data-strategy-notice role="status" aria-live="polite" hidden></p>
+                    <div class="strategy-template-row" aria-label="Estratégias prontas"><button type="button" data-strategy-template="rsi">RSI · reversão</button><button type="button" data-strategy-template="macd">MACD · momentum</button><button type="button" data-strategy-template="candles">Candles · padrões</button></div>
+                    <form class="strategy-editor" data-strategy-form hidden>
+                        <div class="strategy-editor-heading"><div><h3 data-strategy-form-title>Nova estratégia</h3><p>Condições avaliadas em candles fechados.</p></div><button type="button" class="chart-action" data-cancel-strategy>Cancelar</button></div>
+                        <div class="strategy-form-grid"><label>Nome<input name="name" maxlength="60" required placeholder="Ex.: RSI e engolfo"></label><label>Ativo<input name="symbol" maxlength="15" required></label><label class="strategy-wide">Descrição<textarea name="description" maxlength="240" rows="2" placeholder="O que a estratégia procura?"></textarea></label></div>
+                        <fieldset class="strategy-conditions"><legend>Condições</legend><label class="condition-line"><input type="checkbox" name="rsiEnabled"> RSI <select name="rsiDirection"><option value="oversold">abaixo de</option><option value="overbought">acima de</option></select><input type="number" name="rsiThreshold" min="5" max="50" value="30"><span>período</span><input type="number" name="rsiPeriod" min="2" max="100" value="14"></label>
+                            <label class="condition-line"><input type="checkbox" name="macdEnabled"> MACD <select name="macdDirection"><option value="up">cruzamento de alta</option><option value="down">cruzamento de baixa</option></select><span>rápido</span><input type="number" name="macdFast" min="2" max="50" value="12"><span>lento</span><input type="number" name="macdSlow" min="5" max="100" value="26"></label>
+                            <label class="condition-line"><input type="checkbox" name="patternEnabled"> Padrão de vela <select name="pattern"><option value="bullish-engulfing">Engolfo de alta</option><option value="bearish-engulfing">Engolfo de baixa</option><option value="hammer">Martelo</option><option value="shooting-star">Estrela cadente</option><option value="doji">Doji</option><option value="three-white-soldiers">Três soldados brancos</option><option value="three-black-crows">Três corvos negros</option></select></label>
+                            <label class="condition-mode">Combinar regras <select name="logic"><option value="all">Todas (E)</option><option value="any">Qualquer (OU)</option></select></label>
+                        </fieldset>
+                        <div class="strategy-gates"><h4>Critérios mínimos para ativar</h4><label>Acerto <span><input type="number" name="minimumWinRate" min="0" max="100" value="55">%</span></label><label>Resultado mínimo <span>R$ <input type="number" name="minimumProfit" min="-100000" max="100000" value="0" step="0.01"></span></label><label>Máx. perdas seguidas <input type="number" name="maximumLosingStreak" min="1" max="100" value="5"></label><label>Duração <select name="duration"><option value="1">1 minuto</option><option value="2">2 minutos</option><option value="5">5 minutos</option><option value="15">15 minutos</option></select></label><label>Retorno por acerto <span><input type="number" name="returnPercent" min="0" max="200" value="80">%</span></label></div>
+                        <div class="strategy-editor-actions"><button class="primary-action" type="submit">Salvar e executar backtest</button><span data-backtest-status>Backtest limitado ao histórico IEX disponível, até 30 dias.</span></div>
+                    </form>
+                    <div class="strategy-list" data-strategy-list><p class="strategy-list-empty">Nenhuma estratégia criada. Escolha um modelo pronto ou comece do zero.</p></div>
+                </div>
             </section>
 
             <section class="page-panel secondary-panel" id="panel-sinais" data-panel="sinais" aria-labelledby="signals-heading" hidden>
@@ -162,7 +190,7 @@
             </section>
 
             <section class="page-panel secondary-panel" id="panel-configuracoes" data-panel="configuracoes" aria-labelledby="settings-heading" hidden>
-                <div class="secondary-panel-content settings-content"><span class="secondary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19 13.6 1.1.9-1.2 2.1-1.4-.5a7.9 7.9 0 0 1-1.6.9l-.3 1.5h-2.5l-.4-1.5a7.9 7.9 0 0 1-1.6-.9l-1.4.5-1.2-2.1 1.1-.9a6 6 0 0 1 0-1.8l-1.1-.9 1.2-2.1 1.4.5a7.9 7.9 0 0 1 1.6-.9l.4-1.5h2.5l.3 1.5a7.9 7.9 0 0 1 1.6.9l1.4-.5 1.2 2.1-1.1.9a6 6 0 0 1 0 1.8Z"/></svg></span><h2 id="settings-heading">Configurações</h2><p>Preferências da conta e do modo simulação.</p><div class="settings-summary"><div><span>Saldo demo inicial</span><strong>R$ 10.000,00</strong></div><div><span>Mercados da fase 1</span><strong>NYSE e Nasdaq</strong></div><div><span>Conversão USD/BRL</span><strong class="pending-value">Fonte a validar</strong></div></div></div>
+                <div class="secondary-panel-content settings-content"><span class="secondary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19 13.6 1.1.9-1.2 2.1-1.4-.5a7.9 7.9 0 0 1-1.6.9l-.3 1.5h-2.5l-.4-1.5a7.9 7.9 0 0 1-1.6-.9l-1.4.5-1.2-2.1 1.1-.9a6 6 0 0 1 0-1.8l-1.1-.9 1.2-2.1 1.4.5a7.9 7.9 0 0 1 1.6-.9l.4-1.5h2.5l.3 1.5 1.4.9 1.4-.5 1.2 2.1-1.1.9a6 6 0 0 1 0 1.8Z"/></svg></span><h2 id="settings-heading">Configurações</h2><p>Saldo e limites do modo simulação.</p><div class="demo-settings"><label>Saldo demo em BRL<input type="number" min="0" step="0.01" data-demo-balance-input></label><label>Máximo por operação em BRL<input type="number" min="1" max="100000" step="0.01" data-demo-maximum-stake></label><button type="button" class="chart-action" data-reset-demo-account>Redefinir saldo · manter histórico</button></div><div class="settings-summary"><div><span>Mercados da fase 1</span><strong>NYSE e Nasdaq</strong></div><div><span>Conversão USD/BRL</span><strong class="pending-value" data-settings-fx-status>Fonte a validar</strong></div><div><span>Ordens reais</span><strong>Desativadas</strong></div></div></div>
             </section>
         </main>
     </div>
