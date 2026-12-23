@@ -20,6 +20,7 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 - Não completar a lista com símbolos sem cobertura ou com dados atrasados. Mostrar hora de atualização e estados conectado, reconectando, atrasado e indisponível.
 - O catálogo inicial é salvo no servidor e atualizado por timer systemd a cada três horas. A classificação de tipo usa os descritores de segurança no nome retornado pela Alpaca e ainda requer validação de cobertura dos casos não padronizados.
 - Validar termos e licença para exibição, processamento, armazenamento e uso dos dados antes de ampliar acesso ou distribuição.
+- A revisão pública da Alpaca Basic/IEX está em `docs/alpaca-basic-license-review.md`: uso pessoal e não comercial; termos não esclarecem explicitamente cache no VPS e dados derivados, e indicam restrição de residência. Manter homologação para um único usuário atrás de Basic Auth; não distribuir dados a terceiros nem ampliar retenção sem confirmar os acordos específicos da conta.
 
 ## Gráficos e candles
 

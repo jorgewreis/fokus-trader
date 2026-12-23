@@ -1,6 +1,6 @@
 # POC Alpaca Basic IEX
 
-Teste feito em 23/12/2026 com credenciais de conta Paper mantidas somente no `.env` local. Nenhum valor de credencial aparece neste documento ou foi adicionado ao Git.
+Teste feito em 23/12/2026 com credenciais Alpaca mantidas no ambiente do servidor. Nenhum valor de credencial aparece neste documento ou foi adicionado ao Git.
 
 ## Resultados observados
 
@@ -13,7 +13,9 @@ Teste feito em 23/12/2026 com credenciais de conta Paper mantidas somente no `.e
 | Worker Node local | Autenticou e assinou AAPL; registrou `connected` em `storage/app/private/alpaca-iex-stream.json` |
 | Endpoint da aplicação `/api/market/iex/trades?symbols=AAPL` | HTTP 200; retornou trade IEX recebido pelo worker, com idade de 2 segundos e estado `connected` |
 
-O primeiro teste do WebSocket ocorreu no pré-mercado e não recebeu novo trade após a assinatura. Em uma conexão posterior, o worker recebeu um trade IEX e o endpoint local o entregou com idade de 2 segundos. A transmissão durante o pregão regular ainda precisa ser observada. As respostas REST consultadas no primeiro teste retornaram dados do fechamento anterior.
+Em 23/12/2026 às 17:06 UTC, durante o pregão regular, o worker ativo no VPS continuava autenticado e subscrito somente em AAPL. O snapshot apresentava último trade IEX com idade de 4 segundos e última barra IEX com idade de 67 segundos. Essa medição comprova funcionamento naquele instante, não uma garantia contínua de latência. O processo estava ativo, mas `supervisorctl` não estava disponível na verificação do VPS; a supervisão persistente ainda precisa ser configurada.
+
+O primeiro teste do WebSocket ocorreu no pré-mercado e não recebeu novo trade após a assinatura. Em conexões posteriores, inclusive durante o pregão regular, o worker recebeu trades e barras IEX. As respostas REST históricas observadas terminavam antes da consulta em tempo real; o plano Basic documenta uma limitação para os últimos 15 minutos no histórico. A atualização de último trade é feita pela rota separada de trades.
 
 ## Interpretação
 
@@ -22,8 +24,9 @@ As credenciais Alpaca Basic funcionam para REST e WebSocket IEX. Isso valida ace
 ## Próximos itens técnicos
 
 - Instalar o worker como serviço supervisionado no VPS; use o exemplo em `deploy/supervisor/fokus-alpaca-iex.conf.example` e ajuste usuário/caminhos.
-- Observar trades e barras durante um pregão regular, medindo idade, latência e lacunas.
+- Continuar medindo idade, latência e lacunas em pregões regulares; um snapshot isolado não garante disponibilidade.
 - Definir autenticação do usuário antes de expor endpoints de dados no app; as credenciais Alpaca não podem sair do servidor.
 - Filtrar o catálogo por ações/ADRs elegíveis e selecionar favoritos pela liquidez média da janela definida.
+- Seguir a restrição registrada em `docs/alpaca-basic-license-review.md`: não ampliar distribuição ou retenção de dados sem esclarecer os termos escritos aplicáveis.
 
 O worker pode ser executado com `npm run market:stream:alpaca -- AAPL,MSFT`. Ele exige os dois campos `APCA_API_KEY_ID` e `APCA_API_SECRET_KEY` no ambiente do servidor. A configuração de exemplo do Supervisor reinicia o processo se ele encerrar; ela ainda precisa ser copiada e adaptada ao caminho e ao usuário reais no VPS.
