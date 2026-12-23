@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\MarketDataController;
+use App\Http\Controllers\MarketCatalogController;
 use App\Http\Controllers\MarketSessionController;
 
 Route::get('/', function () {
@@ -20,3 +21,7 @@ Route::prefix('/api/market/iex')->middleware('throttle:20,1')->group(function ()
 Route::get('/api/market/sessions', [MarketSessionController::class, 'status'])
     ->middleware('throttle:20,1')
     ->name('market.sessions');
+
+Route::get('/api/market/catalog', [MarketCatalogController::class, 'index'])
+    ->middleware('throttle:20,1')
+    ->name('market.catalog');

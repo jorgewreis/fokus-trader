@@ -55,8 +55,8 @@ document.querySelectorAll('[data-exchange]').forEach((button) => {
             item.classList.toggle('is-selected', selected);
             item.setAttribute('aria-selected', String(selected));
         });
-        const title = document.querySelector('[data-exchange-title]');
-        if (title) title.textContent = `Lista da ${button.dataset.exchange} pendente`;
+        selectedExchange = button.dataset.exchange;
+        renderMarketCatalog();
     });
 });
 
@@ -120,7 +120,9 @@ window.setInterval(loadMarketSession, 60_000);
 const chartCanvas = document.querySelector('[data-chart-canvas]');
 const chartEmptyState = document.querySelector('[data-chart-empty-state]');
 const chartMessage = document.querySelector('[data-chart-message]');
-const selectedSymbol = document.querySelector('[data-chart-symbol]')?.textContent.trim() || 'AAPL';
+let selectedSymbol = document.querySelector('[data-chart-symbol]')?.textContent.trim() || 'AAPL';
+let selectedExchange = 'NYSE';
+let marketCatalog = null;
 const chartRegion = document.querySelector('.chart-canvas');
 let marketBars = [];
 let selectedInterval = 1;
@@ -277,6 +279,80 @@ async function loadLatestTrade() {
     }
 }
 
+function renderMarketCatalog() {
+    const list = document.querySelector('[data-assets-list]');
+    if (!list) return;
+
+    const instruments = marketCatalog?.exchanges?.[selectedExchange];
+    list.replaceChildren();
+    if (!Array.isArray(instruments) || instruments.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'asset-list-empty';
+        const title = document.createElement('strong');
+        const message = document.createElement('p');
+        title.textContent = marketCatalog ? `Nenhuma ação elegível na ${selectedExchange}` : 'Catálogo IEX indisponível';
+        message.textContent = marketCatalog
+            ? 'Nenhuma ação passou pelos critérios de cobertura e volume desta atualização.'
+            : 'Não foi possível confirmar ações com cobertura IEX adequada. Tente novamente após a próxima atualização.';
+        empty.append(title, message);
+        list.append(empty);
+        return;
+    }
+
+    instruments.forEach((instrument) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'asset-row';
+        button.dataset.assetSymbol = instrument.symbol;
+        button.setAttribute('aria-pressed', String(instrument.symbol === selectedSymbol));
+        if (instrument.symbol === selectedSymbol) button.classList.add('is-selected');
+
+        const identity = document.createElement('span');
+        identity.className = 'asset-row-identity';
+        const symbol = document.createElement('strong');
+        symbol.textContent = instrument.symbol;
+        const name = document.createElement('small');
+        name.textContent = instrument.name;
+        identity.append(symbol, name);
+
+        const volume = document.createElement('span');
+        volume.className = 'asset-row-volume';
+        volume.textContent = `${new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(instrument.averageDailyVolume)} IEX/dia`;
+        button.append(identity, volume);
+        list.append(button);
+    });
+}
+
+async function loadMarketCatalog() {
+    const updated = document.querySelector('[data-catalog-updated]');
+    try {
+        const response = await fetch('/api/market/catalog', { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = await response.json();
+        if (payload.source !== 'Alpaca IEX' || !payload.exchanges) throw new Error('Invalid catalog response');
+        marketCatalog = payload;
+        if (updated && payload.refreshedAt) updated.textContent = `Atualizado ${formatET(payload.refreshedAt, { hour: '2-digit', minute: '2-digit', hour12: false })} ET · a cada 3 horas`;
+    } catch {
+        marketCatalog = null;
+        if (updated) updated.textContent = 'Catálogo IEX indisponível';
+    }
+    renderMarketCatalog();
+}
+
+document.querySelector('[data-assets-list]')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-asset-symbol]');
+    if (!button || !marketCatalog) return;
+    selectedSymbol = button.dataset.assetSymbol;
+    const instrument = marketCatalog.exchanges?.[selectedExchange]?.find((item) => item.symbol === selectedSymbol);
+    document.querySelector('[data-chart-symbol]').textContent = selectedSymbol;
+    document.querySelector('[data-chart-title-symbol]').textContent = selectedSymbol;
+    const chartName = document.querySelector('[data-chart-name]');
+    if (chartName) chartName.textContent = `${instrument?.name ?? selectedSymbol} · cotações da IEX`;
+    renderMarketCatalog();
+    loadBars();
+    loadLatestTrade();
+});
+
 document.querySelectorAll('[data-interval]').forEach((button) => {
     button.addEventListener('click', () => {
         selectedInterval = Number(button.dataset.interval);
@@ -286,7 +362,9 @@ document.querySelectorAll('[data-interval]').forEach((button) => {
 
 loadBars();
 loadLatestTrade();
+loadMarketCatalog();
 window.setInterval(loadLatestTrade, 5_000);
+window.setInterval(loadMarketCatalog, 3 * 60 * 60 * 1000);
 if (chartCanvas && 'ResizeObserver' in window) new ResizeObserver(renderCandles).observe(chartCanvas);
 
 const initialPanel = location.hash.slice(1);

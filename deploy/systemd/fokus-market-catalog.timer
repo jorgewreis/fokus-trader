@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Fokus Trader market catalog every three hours
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=3h
+Unit=fokus-market-catalog.service
+
+[Install]
+WantedBy=timers.target

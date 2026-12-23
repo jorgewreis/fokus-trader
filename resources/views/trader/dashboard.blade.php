@@ -69,7 +69,7 @@
                             <div class="chart-panel-header">
                                 <div class="chart-title-group">
                                     <div class="asset-symbol-placeholder" data-chart-symbol aria-hidden="true">AAPL</div>
-                                    <div><h3 id="chart-heading">AAPL <span class="market-source-badge">IEX</span></h3><p>Ativo de teste · cotações da IEX</p></div>
+                                    <div><h3 id="chart-heading"><span data-chart-title-symbol>AAPL</span> <span class="market-source-badge">IEX</span></h3><p data-chart-name>Ação selecionada · cotações da IEX</p></div>
                                     <div class="chart-live-quote" aria-live="polite"><strong data-live-price>—</strong><span data-live-state>Aguardando negociação</span></div>
                                 </div>
                             </div>
@@ -84,7 +84,7 @@
                             </div>
                             <div class="chart-canvas" aria-label="Gráfico de candles AAPL com dados IEX">
                                 <div class="chart-grid" aria-hidden="true"></div>
-                                <canvas class="chart-plot" data-chart-canvas hidden aria-label="Candles de um minuto de AAPL, origem IEX"></canvas>
+                                <canvas class="chart-plot" data-chart-canvas hidden aria-label="Candles do ativo selecionado, origem IEX"></canvas>
                                 <div class="chart-empty-state" data-chart-empty-state>
                                     <span class="chart-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 19V9m5 10V5m5 14v-7m5 7V7M3 19.5h18"/></svg></span>
                                     <strong data-chart-message>Aguardando candles IEX</strong>
@@ -115,13 +115,10 @@
                             <button class="exchange-tab is-selected" type="button" role="tab" aria-selected="true" data-exchange="NYSE">NYSE</button>
                             <button class="exchange-tab" type="button" role="tab" aria-selected="false" data-exchange="Nasdaq">Nasdaq</button>
                         </div>
-                        <div class="asset-list-empty" role="status" aria-live="polite">
-                            <span class="empty-orbit" aria-hidden="true"><span></span></span>
-                                    <strong data-exchange-title>Lista da NYSE pendente</strong>
-                                    <p>O catálogo Alpaca está acessível; falta selecionar ações elegíveis pelo volume médio e limitar os favoritos.</p>
-                            <span class="empty-count">Até 10 ações · somente pregão regular</span>
+                        <div class="asset-list" data-assets-list role="tabpanel" aria-live="polite">
+                            <div class="asset-list-empty"><span class="empty-orbit" aria-hidden="true"><span></span></span><strong>Carregando catálogo IEX</strong><p>Buscando ações elegíveis pelo volume médio do pregão regular.</p></div>
                         </div>
-                        <div class="assets-panel-footer"><span class="refresh-mark" aria-hidden="true">↻</span><span>Revisão automática a cada 3 horas</span></div>
+                        <div class="assets-panel-footer"><span class="refresh-mark" aria-hidden="true">↻</span><span data-catalog-updated>Catálogo IEX · revisão a cada 3 horas</span></div>
                     </aside>
                 </div>
             </section>
