@@ -56,6 +56,7 @@ document.querySelectorAll('[data-exchange]').forEach((button) => {
             item.setAttribute('aria-selected', String(selected));
         });
         selectedExchange = button.dataset.exchange;
+        marketListLimit = 100;
         renderMarketCatalog();
     });
 });
@@ -71,6 +72,7 @@ const clock = document.querySelector('[data-market-clock]');
 const sessionLabel = document.querySelector('[data-market-session]');
 const sessionSummary = document.querySelector('[data-market-summary]');
 const marketIndicator = document.querySelector('[data-market-indicator]');
+let marketSessionByExchange = {};
 function updateMarketClock() {
     if (!clock) return;
     clock.textContent = `${new Intl.DateTimeFormat('pt-BR', {
@@ -98,6 +100,7 @@ async function loadMarketSession() {
         }
 
         const isOpen = nyse.status === 'open';
+        marketSessionByExchange = { NYSE: nyse.status, NASDAQ: payload.exchanges?.Nasdaq?.status };
         const nextEvent = isOpen ? nyse.nextClose : nyse.nextOpen;
         const eventLabel = isOpen ? 'fecha' : 'abre';
         const sessionText = nextEvent
@@ -108,10 +111,13 @@ async function loadMarketSession() {
         if (sessionSummary) sessionSummary.textContent = sessionText;
         marketIndicator?.classList.toggle('is-open', isOpen);
         marketIndicator?.classList.toggle('is-closed', !isOpen);
+        renderMarketCatalog();
     } catch {
+        marketSessionByExchange = {};
         if (sessionLabel) sessionLabel.textContent = 'Status de mercado indisponível';
         if (sessionSummary) sessionSummary.textContent = 'Status de mercado indisponível';
         marketIndicator?.classList.remove('is-open', 'is-closed');
+        renderMarketCatalog();
     }
 }
 loadMarketSession();
@@ -132,6 +138,7 @@ try {
     favoriteSymbols = [];
 }
 let favoritesOnly = false;
+let marketListLimit = 100;
 const chartRegion = document.querySelector('.chart-canvas');
 let marketBars = [];
 let selectedInterval = 1;
@@ -294,9 +301,9 @@ function renderMarketCatalog() {
     const list = document.querySelector('[data-assets-list]');
     if (!list) return;
 
-    const instruments = marketCatalog?.exchanges?.[selectedExchange];
+    const exchangeInstruments = marketCatalog?.exchanges?.[selectedExchange];
     list.replaceChildren();
-    if (!Array.isArray(instruments) || instruments.length === 0) {
+    if (!marketCatalog?.exchanges) {
         const empty = document.createElement('div');
         empty.className = 'asset-list-empty';
         const title = document.createElement('strong');
@@ -311,13 +318,17 @@ function renderMarketCatalog() {
     }
 
     const query = document.querySelector('[data-market-search]')?.value.trim().toLocaleLowerCase('pt-BR') || '';
+    const statusFilter = document.querySelector('[data-market-status-filter]')?.value || 'all';
+    const allInstruments = Object.values(marketCatalog.exchanges).flat();
+    const instruments = query || favoritesOnly ? allInstruments : (Array.isArray(exchangeInstruments) ? exchangeInstruments : []);
     const visibleInstruments = instruments.filter((instrument) => {
         const matchesSearch = !query || (instrument.symbol + ' ' + instrument.name).toLocaleLowerCase('pt-BR').includes(query);
-        return matchesSearch && (!favoritesOnly || favoriteSymbols.includes(instrument.symbol));
+        const matchesStatus = statusFilter === 'all' || marketSessionByExchange[instrument.exchange] === statusFilter;
+        return matchesSearch && matchesStatus && (!favoritesOnly || favoriteSymbols.includes(instrument.symbol));
     }).sort((left, right) => Number(favoriteSymbols.includes(right.symbol)) - Number(favoriteSymbols.includes(left.symbol))
         || right.averageDailyVolume - left.averageDailyVolume);
 
-    visibleInstruments.forEach((instrument) => {
+    visibleInstruments.slice(0, marketListLimit).forEach((instrument) => {
         const row = document.createElement('div');
         row.className = 'asset-row';
         if (instrument.symbol === selectedSymbol) row.classList.add('is-selected');
@@ -335,10 +346,22 @@ function renderMarketCatalog() {
         name.textContent = instrument.name;
         identity.append(symbol, name);
 
-        const volume = document.createElement('span');
-        volume.className = 'asset-row-volume';
-        volume.textContent = `${new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(instrument.averageDailyVolume)} IEX/dia`;
-        button.append(identity, volume);
+        const quote = document.createElement('span');
+        quote.className = 'asset-row-quote';
+        const close = document.createElement('strong');
+        close.textContent = instrument.lastClose == null
+            ? 'Fechamento indisponível'
+            : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' }).format(instrument.lastClose);
+        const change = document.createElement('small');
+        change.className = instrument.changePercent > 0 ? 'is-positive' : (instrument.changePercent < 0 ? 'is-negative' : '');
+        change.textContent = instrument.changePercent == null
+            ? 'Variação indisponível'
+            : `${instrument.changePercent > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(instrument.changePercent)}% · ${instrument.exchange} · fechamento`;
+        if (instrument.lastBarAt) {
+            change.textContent += ` · ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/New_York', dateStyle: 'short' }).format(new Date(instrument.lastBarAt))}`;
+        }
+        quote.append(close, change);
+        button.append(identity, quote);
         const favorite = document.createElement('button');
         favorite.type = 'button';
         favorite.className = 'asset-favorite';
@@ -357,11 +380,26 @@ function renderMarketCatalog() {
             ? 'Você ainda não adicionou favoritos.'
             : 'Nenhum ativo corresponde à busca.';
         list.append(empty);
+    } else if (visibleInstruments.length > marketListLimit) {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'market-load-more';
+        more.dataset.marketLoadMore = '';
+        more.textContent = `Mostrar mais · ${visibleInstruments.length - marketListLimit} restantes`;
+        list.append(more);
     }
 }
 
-document.querySelector('[data-market-search]')?.addEventListener('input', renderMarketCatalog);
+document.querySelector('[data-market-search]')?.addEventListener('input', () => {
+    marketListLimit = 100;
+    renderMarketCatalog();
+});
+document.querySelector('[data-market-status-filter]')?.addEventListener('change', () => {
+    marketListLimit = 100;
+    renderMarketCatalog();
+});
 document.querySelector('[data-favorites-only]')?.addEventListener('click', (event) => {
+    marketListLimit = 100;
     favoritesOnly = !favoritesOnly;
     event.currentTarget.setAttribute('aria-pressed', String(favoritesOnly));
     event.currentTarget.classList.toggle('is-active', favoritesOnly);
@@ -385,6 +423,11 @@ async function loadMarketCatalog() {
 }
 
 document.querySelector('[data-assets-list]')?.addEventListener('click', (event) => {
+    if (event.target.closest('[data-market-load-more]')) {
+        marketListLimit += 100;
+        renderMarketCatalog();
+        return;
+    }
     const favorite = event.target.closest('[data-favorite-symbol]');
     if (favorite) {
         const symbol = favorite.dataset.favoriteSymbol;
@@ -401,7 +444,15 @@ document.querySelector('[data-assets-list]')?.addEventListener('click', (event) 
     const button = event.target.closest('[data-asset-symbol]');
     if (!button || !marketCatalog) return;
     selectedSymbol = button.dataset.assetSymbol;
-    const instrument = marketCatalog.exchanges?.[selectedExchange]?.find((item) => item.symbol === selectedSymbol);
+    const instrument = Object.values(marketCatalog.exchanges ?? {}).flat().find((item) => item.symbol === selectedSymbol);
+    if (instrument?.exchange) {
+        selectedExchange = instrument.exchange;
+        document.querySelectorAll('[data-exchange]').forEach((tab) => {
+            const selected = tab.dataset.exchange === selectedExchange;
+            tab.classList.toggle('is-selected', selected);
+            tab.setAttribute('aria-selected', String(selected));
+        });
+    }
     document.querySelector('[data-chart-symbol]').textContent = selectedSymbol;
     document.querySelector('[data-chart-title-symbol]').textContent = selectedSymbol;
     const chartName = document.querySelector('[data-chart-name]');

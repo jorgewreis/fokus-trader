@@ -14,7 +14,7 @@ final class MarketCatalogRefresher
     private const MINIMUM_COVERAGE_RATIO = 0.8;
 
     /**
-     * Refresh the top ten eligible IEX instruments by average daily volume.
+     * Refresh eligible IEX instruments, ranked by average daily volume.
      *
      * @return array<string, mixed>
      */
@@ -83,13 +83,14 @@ final class MarketCatalogRefresher
                 'exchange' => $asset['exchange'],
                 'averageDailyVolume' => array_sum($volumes) / count($volumes),
                 'volumeSessions' => count($volumes),
+                'lastClose' => isset($lastBar['c']) && is_numeric($lastBar['c']) ? (float) $lastBar['c'] : null,
+                'changePercent' => $this->changePercent($completedBars),
                 'lastBarAt' => $lastBarTime->format(DATE_ATOM),
             ];
         }
 
         foreach ($byExchange as &$instruments) {
             usort($instruments, static fn (array $left, array $right): int => $right['averageDailyVolume'] <=> $left['averageDailyVolume']);
-            $instruments = array_slice($instruments, 0, 10);
         }
         unset($instruments);
 
@@ -102,6 +103,22 @@ final class MarketCatalogRefresher
             'minimumCoverageSessions' => $minimumCoverage,
             'exchanges' => $byExchange,
         ];
+    }
+
+    /** @param list<array<string, mixed>> $bars */
+    private function changePercent(array $bars): ?float
+    {
+        if (count($bars) < 2) {
+            return null;
+        }
+
+        $last = $bars[count($bars) - 1]['c'] ?? null;
+        $previous = $bars[count($bars) - 2]['c'] ?? null;
+        if (! is_numeric($last) || ! is_numeric($previous) || (float) $previous === 0.0) {
+            return null;
+        }
+
+        return (((float) $last - (float) $previous) / (float) $previous) * 100;
     }
 
     /** @return list<array{symbol: string, name: string, exchange: string}> */

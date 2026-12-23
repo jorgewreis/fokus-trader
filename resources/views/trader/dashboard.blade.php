@@ -110,10 +110,13 @@
                     </div>
 
                     <aside class="assets-panel" aria-labelledby="assets-heading">
-                        <div class="assets-panel-header"><div><h3 id="assets-heading">Ações acompanhadas</h3><p>Lista inicial por liquidez e cobertura</p></div></div>
+                        <div class="assets-panel-header"><div><h3 id="assets-heading">Ações acompanhadas</h3><p>NYSE e Nasdaq · origem Alpaca IEX</p></div></div>
                         <div class="market-list-tools">
-                            <label class="market-search"><span class="sr-only">Buscar ativo</span><input type="search" data-market-search placeholder="Buscar nome ou símbolo" autocomplete="off"></label>
-                            <button class="market-favorites-toggle" type="button" data-favorites-only aria-pressed="false">☆ Favoritos</button>
+                            <label class="market-search"><span class="sr-only">Buscar ativo em NYSE e Nasdaq</span><input type="search" data-market-search placeholder="Buscar em NYSE e Nasdaq" autocomplete="off"></label>
+                            <div class="market-filter-row">
+                                <button class="market-favorites-toggle" type="button" data-favorites-only aria-pressed="false">☆ Favoritos</button>
+                                <label class="market-status-filter"><span class="sr-only">Filtrar por status do mercado</span><select data-market-status-filter><option value="all">Todos os status</option><option value="open">Abertos</option><option value="closed">Fechados</option></select></label>
+                            </div>
                         </div>
                         <div class="exchange-tabs" role="tablist" aria-label="Bolsa de valores">
                             <button class="exchange-tab is-selected" type="button" role="tab" aria-selected="true" data-exchange="NYSE">NYSE</button>

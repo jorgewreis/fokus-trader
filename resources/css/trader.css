@@ -114,3 +114,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .asset-row:hover, .asset-row.is-selected { background: #17201f; }
 .asset-favorite { flex: none; width: 34px; height: 36px; border: 0; background: transparent; cursor: pointer; font-size: 17px; }
 .asset-filter-empty { padding: 24px 15px; color: #8d9a9f; text-align: center; font-size: 10px; }
+.asset-row-quote { display: grid; justify-items: end; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }.asset-row-quote strong { color: #dfe8e3; font-size: 10px; font-weight: 600; }.asset-row-quote small { color: #84919b; font-size: 8px; }.asset-row-quote .is-positive { color: #71d9a9; }.asset-row-quote .is-negative { color: #ef7982; }
+.market-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }.market-status-filter select { min-height: 27px; padding: 0 7px; border: 1px solid #29323c; border-radius: 5px; background: #141a21; color: #8d9a9f; font: inherit; font-size: 9px; }
+.market-load-more { width: 100%; min-height: 38px; border: 0; border-bottom: 1px solid #1d252e; background: #141a21; color: #91d5b4; cursor: pointer; font: inherit; font-size: 10px; }
