@@ -20,6 +20,10 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 4. Selecionar fonte e regra de validade para USD/BRL. Bloquear simulação em USD quando a taxa estiver ausente ou além do limite de idade aprovado.
 5. Calcular velas e indicadores com timestamps em UTC, apresentando sessões no fuso `America/New_York`.
 
+## Agregação de candles
+
+`App\\MarketData\\CandleAggregator` recebe candles-base de um minuto e a abertura da sessão da bolsa. Os intervalos de 2, 5 e 15 minutos são alinhados a essa abertura, e não ao relógio local do servidor. A agregação preserva open do primeiro candle, high/low extremos, close do último e soma de volume. Grupos incompletos são omitidos para manter lacunas visíveis, sem preencher preços artificiais. O serviço ainda aguarda a conexão com o adaptador de dados após a POC Finnhub.
+
 ## Segurança e configuração
 
 Chaves de provedores devem ficar em variáveis de ambiente no servidor e nunca no bundle do navegador. O `.env` não deve ser versionado. O deploy deve usar HTTPS, sessão segura e usuário de banco com privilégios restritos.
