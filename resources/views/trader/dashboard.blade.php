@@ -113,7 +113,7 @@
                         <div class="assets-panel-header"><div><h3 id="assets-heading">Ações acompanhadas</h3><p>Lista inicial por liquidez e cobertura</p></div></div>
                         <div class="exchange-tabs" role="tablist" aria-label="Bolsa de valores">
                             <button class="exchange-tab is-selected" type="button" role="tab" aria-selected="true" data-exchange="NYSE">NYSE</button>
-                            <button class="exchange-tab" type="button" role="tab" aria-selected="false" data-exchange="Nasdaq">Nasdaq</button>
+                            <button class="exchange-tab" type="button" role="tab" aria-selected="false" data-exchange="NASDAQ">Nasdaq</button>
                         </div>
                         <div class="asset-list" data-assets-list role="tabpanel" aria-live="polite">
                             <div class="asset-list-empty"><span class="empty-orbit" aria-hidden="true"><span></span></span><strong>Carregando catálogo IEX</strong><p>Buscando ações elegíveis pelo volume médio do pregão regular.</p></div>
