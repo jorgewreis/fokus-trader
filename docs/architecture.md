@@ -26,6 +26,8 @@ O worker `npm run market:stream:alpaca -- AAPL,MSFT` mantém o WebSocket IEX no 
 
 O estado de NYSE/Nasdaq vem do endpoint autenticado Alpaca Trading API `/v2/clock`, servido pela rota `/api/market/sessions` e consultado a cada minuto. A API informa abertura regular, próxima abertura e próximo fechamento com feriados/fechamentos especiais. Se a fonte falhar, a UI exibe estado indisponível em vez de inferir. A resposta de clock não distingue pré/pós-mercado; esses estados continuam indisponíveis nesta primeira implementação.
 
+O catálogo de ações usa `/v2/assets` filtrado por listagem ativa NYSE/Nasdaq e `/stocks/bars` de um dia com `feed=iex`. O comando `php artisan market:catalog:refresh` escolhe até dez por bolsa pelo volume IEX médio dos 30 dias, requer dados na última sessão concluída e cobertura de pelo menos 80% das sessões concluídas. O arquivo fica em `storage/app/private/market-catalog.json`; o timer systemd `fokus-market-catalog.timer` refaz a seleção a cada três horas. O endpoint `/api/market/catalog` só serve a última seleção disponível. A classificação de ação ordinária/ADR usa os descritores do nome devolvido pela Alpaca e exclui termos de ETF/fundo/preferencial; validar esta classificação antes de considerar o catálogo final.
+
 O adaptador anterior `App\\Services\\MarketData\\FinnhubClient` fica disponível apenas para referência de POC; a conta testada não teve acesso a candles e Finnhub não é a fonte ativa. Consulte [finnhub-poc.md](finnhub-poc.md) e [data-provider-options.md](data-provider-options.md).
 
 ## Agregação de candles

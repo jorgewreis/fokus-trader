@@ -50,10 +50,11 @@ final class MarketDataController extends Controller
                     $time,
                     (string) ($streamTrade['exchangeCode'] ?? ''),
                     $now,
+                    'websocket',
                 );
             }
 
-            if ($missingSymbols !== [] && ($stream['status'] ?? null) !== 'connected') {
+            if ($missingSymbols !== []) {
                 foreach ($alpaca->latestTrades($missingSymbols) as $symbol => $trade) {
                     $trades[$symbol] = $this->formatTrade(
                         $trade['price'],
@@ -61,6 +62,7 @@ final class MarketDataController extends Controller
                         $trade['time'],
                         $trade['exchangeCode'],
                         $now,
+                        'rest',
                     );
                 }
             }
@@ -185,8 +187,8 @@ final class MarketDataController extends Controller
         return is_array($snapshot) ? $snapshot : [];
     }
 
-    /** @return array{price: float, size: int, time: string, ageSeconds: int, stale: bool, source: string, exchangeCode: string} */
-    private function formatTrade(float $price, int $size, DateTimeImmutable $time, string $exchangeCode, \Illuminate\Support\Carbon $now): array
+    /** @return array{price: float, size: int, time: string, ageSeconds: int, stale: bool, source: string, transport: string, exchangeCode: string} */
+    private function formatTrade(float $price, int $size, DateTimeImmutable $time, string $exchangeCode, \Illuminate\Support\Carbon $now, string $transport): array
     {
         $ageSeconds = max(0, $now->timestamp - (int) $time->format('U'));
 
@@ -197,6 +199,7 @@ final class MarketDataController extends Controller
             'ageSeconds' => $ageSeconds,
             'stale' => $ageSeconds > 30,
             'source' => 'IEX',
+            'transport' => $transport,
             'exchangeCode' => $exchangeCode,
         ];
     }
