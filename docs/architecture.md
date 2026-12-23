@@ -34,6 +34,7 @@ Chaves de provedores devem ficar em variáveis de ambiente no servidor e nunca n
 
 - A POC da conta Finnhub está registrada em [finnhub-poc.md](finnhub-poc.md); candles receberam HTTP 403 e a última cotação disponível no pré-mercado era do fechamento anterior.
 - Confirmar licença, cobertura, limites e acesso a candles intraday da conta Finnhub.
+- Alternativas e limitações de uso estão registradas em [data-provider-options.md](data-provider-options.md); Alpaca Basic é IEX em tempo real, não cobertura consolidada das bolsas.
 - Provedor cambial, frequência e tolerância de atraso USD/BRL.
 - Nome do subdomínio, inventário de CPU/RAM/disco do VPS e plano operacional de deploy.
 - Regras finais da simulação: duração de operação, taxas, execução e tratamento de saldo insuficiente.
