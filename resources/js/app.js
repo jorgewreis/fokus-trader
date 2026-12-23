@@ -170,7 +170,7 @@ let savedStrategies = [];
 let editingStrategyId = null;
 const lastStrategyBacktest = new Map();
 const demoAccountStorageKey = 'fokus-trader-demo-account-v1';
-let demoAccount = { balanceBrl: 10000, maximumStakeBrl: 1000, trades: [], payoutPercentBySymbol: {}, riskSettings: { dailyLossLimitBrl: 500, maximumOperationsPerDay: 100, timezone: 'local', stableSeconds: 60 } };
+let demoAccount = { balanceBrl: 10000, maximumStakeBrl: 1000, trades: [], notifications: [], riskDaily: {}, payoutPercentBySymbol: {}, riskSettings: { dailyLossLimitBrl: 500, maximumOperationsPerDay: 100, timezone: 'local', stableSeconds: 60 } };
 let usdBrlQuote = null;
 const maximumFxAgeMilliseconds = 96 * 60 * 60_000;
 let serverStateReady = false;
@@ -225,7 +225,7 @@ async function hydrateServerState() {
                 const strategies = JSON.parse(localStorage.getItem(strategiesStorageKey) || '[]');
                 savedStrategies = Array.isArray(strategies) ? strategies : [];
                 const account = JSON.parse(localStorage.getItem(demoAccountStorageKey) || 'null');
-                if (account && typeof account === 'object') demoAccount = { ...demoAccount, ...account, trades: Array.isArray(account.trades) ? account.trades.filter((trade) => trade && typeof trade.id === 'string' && Date.now() - Date.parse(trade.placedAt) <= 30 * 86400_000).slice(-500) : [] };
+                if (account && typeof account === 'object') demoAccount = { ...demoAccount, ...account, trades: Array.isArray(account.trades) ? account.trades.filter((trade) => trade && typeof trade.id === 'string' && Date.now() - Date.parse(trade.placedAt) <= 30 * 86400_000).slice(-500) : [], notifications: Array.isArray(account.notifications) ? account.notifications.filter((item) => Date.now() - Date.parse(item.createdAt) <= 30 * 86400_000).slice(-200) : [] };
                 localStorage.setItem(demoAccountStorageKey, JSON.stringify(demoAccount));
                 favoriteSymbols = JSON.parse(localStorage.getItem(favoriteStorageKey) || '[]');
                 favoriteDetails = JSON.parse(localStorage.getItem(favoriteMetaStorageKey) || '{}');
@@ -255,6 +255,8 @@ try {
         balanceBrl: Math.max(0, Number(storedAccount.balanceBrl) || 0),
         maximumStakeBrl: Math.max(1, Number(storedAccount.maximumStakeBrl) || 1000),
         trades: Array.isArray(storedAccount.trades) ? storedAccount.trades.filter((trade) => trade && typeof trade.id === 'string').slice(-500) : [],
+        notifications: Array.isArray(storedAccount.notifications) ? storedAccount.notifications.filter((item) => Date.now() - Date.parse(item.createdAt) <= 30 * 86400_000).slice(-200) : [],
+        riskDaily: storedAccount.riskDaily && typeof storedAccount.riskDaily === 'object' ? storedAccount.riskDaily : {},
         payoutPercentBySymbol: storedAccount.payoutPercentBySymbol && typeof storedAccount.payoutPercentBySymbol === 'object' ? storedAccount.payoutPercentBySymbol : {},
         riskSettings: { dailyLossLimitBrl: 500, maximumOperationsPerDay: 100, timezone: 'local', stableSeconds: 60, ...(storedAccount.riskSettings ?? {}) },
     };
@@ -482,6 +484,8 @@ const demoRecent = document.querySelector('[data-demo-recent]');
 function persistDemoAccount() {
     const cutoff = Date.now() - 30 * 86400_000;
     demoAccount.trades = demoAccount.trades.filter((trade) => Date.parse(trade.placedAt) >= cutoff).slice(-500);
+    demoAccount.notifications = (demoAccount.notifications ?? []).filter((item) => Date.parse(item.createdAt) >= cutoff).slice(-200);
+    demoAccount.riskDaily = Object.fromEntries(Object.entries(demoAccount.riskDaily ?? {}).sort(([left], [right]) => left.localeCompare(right)).slice(-45));
     try { localStorage.setItem(demoAccountStorageKey, JSON.stringify(demoAccount)); } catch { /* Keep the current session if browser storage is unavailable. */ }
     queueServerStateSync();
     renderDemoAccount();
@@ -547,9 +551,16 @@ function riskDayKey(time = new Date()) {
 }
 function dailyRiskStats() {
     const today = riskDayKey();
-    const trades = demoAccount.trades.filter((trade) => (trade.riskDay ?? riskDayKey(new Date(trade.placedAt))) === today);
-    const net = trades.reduce((sum, trade) => sum + (trade.status === 'open' ? 0 : Number(trade.netBrl ?? 0)), 0);
-    return { today, operations: trades.length, lossBrl: Math.max(0, -net) };
+    const bucket = riskDayBucket(today);
+    return { today, operations: Number(bucket.operations), lossBrl: Math.max(0, -Number(bucket.netBrl)) };
+}
+function riskDayBucket(day = riskDayKey()) {
+    demoAccount.riskDaily ??= {};
+    if (!demoAccount.riskDaily[day] || !Number.isFinite(Number(demoAccount.riskDaily[day].operations)) || !Number.isFinite(Number(demoAccount.riskDaily[day].netBrl))) {
+        const existing = demoAccount.trades.filter((trade) => (trade.riskDay ?? riskDayKey(new Date(trade.placedAt))) === day);
+        demoAccount.riskDaily[day] = { operations: existing.length, netBrl: existing.reduce((sum, trade) => sum + (trade.status === 'open' ? 0 : Number(trade.netBrl ?? 0)), 0) };
+    }
+    return demoAccount.riskDaily[day];
 }
 function isMarketConnectionStable() {
     const seconds = Number(demoAccount.riskSettings?.stableSeconds ?? 60);
@@ -593,6 +604,18 @@ function renderHistory() {
     });
     const empty = document.querySelector('[data-history-empty]');
     if (empty) empty.hidden = trades.length > 0;
+    const notificationList = document.querySelector('[data-demo-notifications]');
+    if (notificationList) {
+        notificationList.replaceChildren();
+        const notifications = (demoAccount.notifications ?? []).slice().reverse();
+        if (!notifications.length) { const emptyNotice = document.createElement('small'); emptyNotice.textContent = 'Nenhuma notificação nos últimos 30 dias.'; notificationList.append(emptyNotice); }
+        notifications.forEach((notice) => {
+            const row = document.createElement('div'); row.className = 'history-notification';
+            const message = document.createElement('strong'); message.textContent = notice.message;
+            const time = document.createElement('small'); time.textContent = new Date(notice.createdAt).toLocaleString('pt-BR');
+            row.append(message, time); notificationList.append(row);
+        });
+    }
 }
 
 async function refreshClientErrorLog() {
@@ -660,6 +683,9 @@ function settleDemoTrade(trade, price, closedAt) {
     } else {
         trade.status = 'loss'; trade.resultLabel = 'Perda'; trade.netBrl = -trade.stakeBrl;
     }
+    demoAccount.notifications ??= [];
+    demoAccount.notifications.push({ id: crypto.randomUUID?.() ?? `notice-${Date.now()}`, createdAt: new Date().toISOString(), tradeId: trade.id, message: `${trade.symbol} · ${trade.side === 'alta' ? 'Alta' : 'Baixa'} · ${trade.resultLabel} · ${brlFormatter.format(trade.netBrl)}` });
+    riskDayBucket(trade.riskDay ?? riskDayKey(new Date(trade.placedAt))).netBrl += trade.netBrl;
 }
 
 async function settleExpiredDemoTrades() {
@@ -694,6 +720,7 @@ document.querySelectorAll('[data-demo-side]').forEach((button) => button.addEven
         if (dailyRiskBlocked || !isMarketConnectionStable()) throw new Error('Limite diário ou feed instável: operação cancelada.');
         const order = { id: crypto.randomUUID?.() ?? `demo-${Date.now()}`, symbol: selectedSymbol, side: button.dataset.demoSide, stakeBrl: Math.round(stake * 100) / 100, durationMinutes: duration, returnPercent: Math.max(0, Math.min(200, returnPercent)), entryPrice: Number(quote.price), entryTime: quote.time, placedAt: new Date().toISOString(), riskDay: riskDayKey(), expiresAt: new Date(Date.parse(quote.time) + duration * 60_000).toISOString(), fxRate: usdBrlQuote.rate, fxEffectiveDate: usdBrlQuote.effectiveDate, fxSource: usdBrlQuote.source, usdNotional: Math.round(stake / usdBrlQuote.rate * 100) / 100, strategyId, status: 'open' };
         demoAccount.balanceBrl = Math.round((demoAccount.balanceBrl - order.stakeBrl) * 100) / 100;
+        riskDayBucket(order.riskDay).operations += 1;
         demoAccount.trades.push(order); persistDemoAccount();
         if (status) status.textContent = `${selectedSymbol} · preço IEX ${order.entryPrice.toFixed(2)} USD · valor convertido US$ ${order.usdNotional.toFixed(2)} · vence em ${new Date(order.expiresAt).toLocaleTimeString('pt-BR')}.`;
     } catch (error) {
@@ -727,7 +754,8 @@ document.querySelector('[data-demo-return]')?.addEventListener('focus', (event) 
 ['[data-history-symbol]', '[data-history-period]', '[data-history-result]'].forEach((selector) => document.querySelector(selector)?.addEventListener('change', renderHistory));
 document.querySelector('[data-clear-history]')?.addEventListener('click', () => {
     if (!window.confirm('Apagar permanentemente o histórico de operações e sinais? Estratégias e configurações serão preservadas.')) return;
-    demoAccount.trades = []; savedSignals = []; persistDemoAccount(); persistSignals(); renderHistory();
+    riskDayBucket(riskDayKey());
+    demoAccount.trades = []; demoAccount.notifications = []; savedSignals = []; persistDemoAccount(); persistSignals(); renderHistory();
 });
 document.querySelector('[data-clear-errors]')?.addEventListener('click', async () => {
     if (!window.confirm('Apagar os logs técnicos dos últimos 30 dias?')) return;
