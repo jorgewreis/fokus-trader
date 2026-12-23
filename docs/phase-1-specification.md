@@ -96,4 +96,4 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 
 - Alpaca REST e WebSocket IEX autenticados no VPS; endpoint de candles de 30 dias validado com resposta real.
 - Aplicação publicada em `trader.fokuscloud.com.br`, sob autenticação de homologação.
-- Estratégias e simulações sincronizam o estado privado no VPS, com `localStorage` como cache. As operações demo usam preço IEX recente, saldo BRL, duração de 1/2/5/15 minutos e liquidação por cotação IEX observada depois do vencimento. Não enviam ordens reais.
+- Estratégias e simulações sincronizam o estado privado no VPS, com `localStorage` como cache; concorrência entre sessões usa versão otimista e exige recarga se houver conflito. As operações demo usam preço IEX recente, saldo BRL e duração de 1/2/5/15 minutos. Após o vencimento, ficam pendentes até chegar cotação IEX válida com timestamp posterior; sem cotação não há preço artificial nem movimentação final de saldo. Não enviam ordens reais.

@@ -220,9 +220,10 @@ final class MarketCatalogRefresher
     /** @param array{symbol: string, name: string, exchange: string} $asset */
     private function isEligible(array $asset): bool
     {
-        $name = $asset['name'];
-        $commonOrAdr = preg_match('/\b(common stock|common shares|ordinary shares|american depositary shares|american depository shares)\b/i', $name) === 1;
-        $excluded = preg_match('/\b(preferred|preference|etf|exchange.traded fund|fund|trust|warrant|right|unit)\b/i', $name) === 1;
+        $name = trim($asset['name']);
+        $commonOrAdr = preg_match('/\b(common\s+(?:stock|shares?))\b|\b(ordinary\s+(?:stock|shares?))\b|\b(american\s+(?:depositary|depository)\s+(?:shares?|shs|ads)|adr)\b/i', $name) === 1
+            || preg_match('/\b(?:inc(?:orporated)?|corp(?:oration)?|company|co|ltd|limited|plc|s\.?a\.?|n\.?v\.?|a\.?g\.?|bancorporation)\.?$/i', $name) === 1;
+        $excluded = preg_match('/\b(preferred|preference|etf|exchange[ -]traded fund|fund|trust|warrants?|rights?|units?|debt|notes?|debentures?|bonds?)\b/i', $name) === 1;
 
         return $commonOrAdr && ! $excluded && preg_match('/^[A-Z0-9][A-Z0-9.\-]{0,14}$/', $asset['symbol']) === 1;
     }

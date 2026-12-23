@@ -200,6 +200,8 @@ const maximumFxAgeMilliseconds = 96 * 60 * 60_000;
 let serverStateReady = false;
 let serverStateSyncTimer = null;
 let serverStateUpdatedAt = null;
+let serverStateSyncInFlight = false;
+let serverStateDirty = false;
 let marketConnectionStableSince = null;
 let latestMarketConnection = { status: 'connecting', lastDataAt: null };
 let dailyRiskBlocked = false;
@@ -216,16 +218,28 @@ function clientStateValues() {
 }
 function queueServerStateSync() {
     if (!serverStateReady) return;
+    serverStateDirty = true;
     window.clearTimeout(serverStateSyncTimer);
     serverStateSyncTimer = window.setTimeout(async () => {
+        if (serverStateSyncInFlight) { serverStateSyncTimer = window.setTimeout(queueServerStateSync, 1000); return; }
+        serverStateSyncInFlight = true;
         try {
-            const response = await fetch('/api/trader/state', { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ values: clientStateValues() }) });
+            const response = await fetch('/api/trader/state', { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ values: clientStateValues(), updatedAt: serverStateUpdatedAt }) });
+            if (response.status === 409) {
+                await response.json();
+                document.querySelector('[data-settings-sync-status]')?.replaceChildren(document.createTextNode('Conflito entre sessões: alterações não salvas. Recarregue para obter o estado atual.'));
+                recordClientError('state_sync_conflict', 'persistencia');
+                return;
+            }
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const result = await response.json(); serverStateUpdatedAt = result.updatedAt ?? serverStateUpdatedAt;
+            serverStateDirty = false;
             document.querySelector('[data-settings-sync-status]')?.replaceChildren(document.createTextNode('Sincronizado no servidor'));
         } catch {
             document.querySelector('[data-settings-sync-status]')?.replaceChildren(document.createTextNode('Sincronização indisponível'));
             recordClientError('state_sync_failed', 'persistencia');
+        } finally {
+            serverStateSyncInFlight = false;
         }
     }, 800);
 }
@@ -235,6 +249,10 @@ async function hydrateServerState() {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const payload = await response.json();
         if (serverStateReady && payload.updatedAt && payload.updatedAt === serverStateUpdatedAt) return;
+        if (serverStateReady && serverStateDirty) {
+            document.querySelector('[data-settings-sync-status]')?.replaceChildren(document.createTextNode('Conflito entre sessões: alterações não salvas. Recarregue para obter o estado atual.'));
+            return;
+        }
         const values = payload.values && typeof payload.values === 'object' ? payload.values : {};
         if (Object.keys(values).length) {
             for (let index = localStorage.length - 1; index >= 0; index--) {
@@ -550,7 +568,11 @@ function renderDemoAccount() {
             const row = document.createElement('div'); row.className = `demo-trade-row is-${trade.status}`;
             const title = document.createElement('strong'); title.textContent = `${trade.symbol} · ${trade.side === 'alta' ? 'Alta' : 'Baixa'} · ${brlFormatter.format(trade.stakeBrl)}`;
             const detail = document.createElement('small');
-            const resultText = trade.status === 'open' ? `Aberta até ${new Date(trade.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : `${trade.resultLabel} · ${brlFormatter.format(trade.netBrl ?? 0)}`;
+            const resultText = trade.status === 'open'
+                ? `Aberta até ${new Date(trade.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                : trade.status === 'pending_quote'
+                    ? 'Vencida · aguardando cotação IEX posterior ao vencimento'
+                    : `${trade.resultLabel} · ${brlFormatter.format(trade.netBrl ?? 0)}`;
             detail.textContent = `${resultText} · taxa USD/BRL ${Number(trade.fxRate).toFixed(4)} (${trade.fxEffectiveDate})`;
             row.append(title, detail); demoRecent.append(row);
         });
@@ -622,7 +644,8 @@ function renderHistory() {
     rows.replaceChildren();
     trades.forEach((trade) => {
         const row = document.createElement('tr');
-        const values = [new Date(trade.placedAt).toLocaleString('pt-BR'), trade.symbol, trade.side === 'alta' ? 'Alta' : 'Baixa', brlFormatter.format(trade.stakeBrl), `${Number(trade.entryPrice).toFixed(2)} / ${Number.isFinite(Number(trade.exitPrice)) ? Number(trade.exitPrice).toFixed(2) : '—'} USD`, trade.status === 'open' ? 'Aberta' : `${trade.resultLabel} · ${brlFormatter.format(trade.netBrl ?? 0)}`];
+        const resultText = trade.status === 'open' ? 'Aberta' : trade.status === 'pending_quote' ? 'Pendente · aguardando cotação IEX' : `${trade.resultLabel} · ${brlFormatter.format(trade.netBrl ?? 0)}`;
+        const values = [new Date(trade.placedAt).toLocaleString('pt-BR'), trade.symbol, trade.side === 'alta' ? 'Alta' : 'Baixa', brlFormatter.format(trade.stakeBrl), `${Number(trade.entryPrice).toFixed(2)} / ${Number.isFinite(Number(trade.exitPrice)) ? Number(trade.exitPrice).toFixed(2) : '—'} USD`, resultText];
         values.forEach((value) => { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); });
         rows.append(row);
     });
@@ -697,7 +720,7 @@ async function fetchFreshDemoTrade(symbol) {
 }
 
 function settleDemoTrade(trade, price, closedAt) {
-    if (trade.status !== 'open') return;
+    if (!['open', 'pending_quote'].includes(trade.status)) return;
     trade.exitPrice = price; trade.settledAt = closedAt;
     if (Math.abs(price - trade.entryPrice) < 1e-8) {
         trade.status = 'tie'; trade.resultLabel = 'Empate'; trade.netBrl = 0; demoAccount.balanceBrl += trade.stakeBrl;
@@ -714,12 +737,20 @@ function settleDemoTrade(trade, price, closedAt) {
 
 async function settleExpiredDemoTrades() {
     const dueBySymbol = new Map();
-    demoAccount.trades.filter((trade) => trade.status === 'open' && Date.now() >= Date.parse(trade.expiresAt)).forEach((trade) => dueBySymbol.set(trade.symbol, trade));
+    demoAccount.trades.filter((trade) => ['open', 'pending_quote'].includes(trade.status) && Date.now() >= Date.parse(trade.expiresAt)).forEach((trade) => dueBySymbol.set(trade.symbol, trade));
     for (const [symbol] of dueBySymbol) {
         try {
             const trade = await fetchFreshDemoTrade(symbol);
-            demoAccount.trades.filter((item) => item.status === 'open' && item.symbol === symbol && Date.now() >= Date.parse(item.expiresAt)).forEach((item) => settleDemoTrade(item, Number(trade.price), trade.time));
-        } catch { /* Keep due trades open until an IEX quote is available; never settle from fabricated data. */ }
+            const tradeTime = Date.parse(trade.time);
+            demoAccount.trades.filter((item) => ['open', 'pending_quote'].includes(item.status) && item.symbol === symbol && Date.now() >= Date.parse(item.expiresAt)).forEach((item) => {
+                if (tradeTime >= Date.parse(item.expiresAt)) settleDemoTrade(item, Number(trade.price), trade.time);
+                else { item.status = 'pending_quote'; item.pendingReason = 'awaiting_post_expiry_iex_trade'; }
+            });
+        } catch {
+            demoAccount.trades.filter((item) => item.status === 'open' && item.symbol === symbol && Date.now() >= Date.parse(item.expiresAt)).forEach((item) => {
+                item.status = 'pending_quote'; item.pendingReason = 'iex_quote_unavailable';
+            });
+        }
     }
     persistDemoAccount();
 }
