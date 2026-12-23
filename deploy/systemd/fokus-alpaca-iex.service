@@ -1,0 +1,23 @@
+[Unit]
+Description=Fokus Trader Alpaca IEX market stream
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=admin-jorge
+Group=www-data
+WorkingDirectory=/var/www/fokus-trader
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /var/www/fokus-trader/scripts/alpaca-iex-stream.mjs
+Restart=always
+RestartSec=5s
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/fokus-trader/storage/app/private
+
+[Install]
+WantedBy=multi-user.target

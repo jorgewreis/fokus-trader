@@ -1,0 +1,6 @@
+@extends('auth.layout')
+@section('title', 'Sessões da conta')
+@section('content')
+<h1>Sessões ativas</h1><p>As sessões inativas por 24 horas expiram automaticamente.</p>@if (session('status')) <p class="message" role="status">{{ session('status') }}</p> @endif
+<div class="fields">@forelse ($sessions as $session)<section style="padding:14px;border:1px solid #29353d;border-radius:8px"><strong>{{ $session->id === $currentSessionId ? 'Esta sessão' : 'Outra sessão' }}</strong><p class="muted">{{ $session->ip_address ?: 'IP indisponível' }} · atividade {{ \Illuminate\Support\Carbon::createFromTimestamp($session->last_activity)->diffForHumans() }}</p>@if ($session->id !== $currentSessionId)<form method="post" action="{{ route('account.sessions.revoke', ['sessionId' => $session->id]) }}" onsubmit="return confirm('Encerrar esta sessão?')">@csrf @method('DELETE')<button class="button" style="min-height:38px">Encerrar sessão</button></form>@endif</section>@empty<p>Nenhuma sessão registrada ainda. Atualize esta página depois de entrar novamente.</p>@endforelse</div><div class="links"><a href="/">Voltar ao trader</a><form method="post" action="{{ route('logout') }}">@csrf<button type="submit" style="background:none;border:0;color:#90e6c1;font:inherit">Sair desta sessão</button></form></div>
+@endsection

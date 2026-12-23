@@ -1,0 +1,16 @@
+[Unit]
+Description=Refresh Fokus Trader Alpaca IEX market catalog
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=admin-jorge
+Group=www-data
+WorkingDirectory=/var/www/fokus-trader
+ExecStart=/usr/bin/php /var/www/fokus-trader/artisan market:catalog:refresh
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/www/fokus-trader/storage/app/private /var/www/fokus-trader/storage/logs
