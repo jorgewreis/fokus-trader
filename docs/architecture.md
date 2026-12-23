@@ -24,6 +24,8 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 
 O worker `npm run market:stream:alpaca -- AAPL,MSFT` mantém o WebSocket IEX no servidor e grava o último estado em `storage/app/private/alpaca-iex-stream.json`. A rota de negociações lê primeiro esse estado e usa REST quando o worker não está conectado. Rotas limitadas por taxa estão disponíveis em `/api/market/iex/trades` e `/api/market/iex/bars`; ambas respondem somente a dados IEX. No VPS, o worker está ativo como serviço systemd e as páginas e APIs estão atrás de autenticação HTTP no Nginx.
 
+O estado de NYSE/Nasdaq vem do endpoint autenticado Alpaca Trading API `/v2/clock`, servido pela rota `/api/market/sessions` e consultado a cada minuto. A API informa abertura regular, próxima abertura e próximo fechamento com feriados/fechamentos especiais. Se a fonte falhar, a UI exibe estado indisponível em vez de inferir. A resposta de clock não distingue pré/pós-mercado; esses estados continuam indisponíveis nesta primeira implementação.
+
 O adaptador anterior `App\\Services\\MarketData\\FinnhubClient` fica disponível apenas para referência de POC; a conta testada não teve acesso a candles e Finnhub não é a fonte ativa. Consulte [finnhub-poc.md](finnhub-poc.md) e [data-provider-options.md](data-provider-options.md).
 
 ## Agregação de candles

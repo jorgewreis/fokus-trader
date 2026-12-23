@@ -58,6 +58,7 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 - Início com mercados abertos, favoritos, saldo demo e sinais recentes. Menu: Mercados, Gráficos, Estratégias, Sinais, Histórico e Configurações.
 - Busca por nome/símbolo, filtros por categoria, estado de mercado e favoritos. Favoritos limitados a dez e ordenados antes dos demais ativos; a lista de seleção deve ser atualizada a cada três horas.
 - Mostrar estado do mercado quando disponível, variação percentual, preço, volume abreviado e próximo horário no fuso do usuário. Ocultar categorias vazias.
+- O status regular de NYSE/Nasdaq usa o relógio de negociação da Alpaca; se não houver confirmação, mostrar estado indisponível. A fonte consultada não distingue pré/pós-mercado.
 - Guardar sinais, operações demo e notificações por 30 dias. Exclusão manual do histórico exige confirmação e preserva configurações/estratégias. Não há exportação nem backup nesta fase.
 - Painel de saldo mostra apenas o saldo atual. Variação e reset ficam em Configurações; reset exige confirmação e preserva histórico.
 - Tema escuro inicial, layouts responsivos para desktop e celular, controles de operação demo acessíveis em telas pequenas e opções de acessibilidade configuráveis.
