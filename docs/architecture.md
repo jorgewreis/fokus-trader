@@ -7,7 +7,7 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 ## Componentes
 
 - **Aplicação web:** Laravel 13, PHP 8.3 e Vite, interface em português.
-- **Persistência:** serviço de banco existente no VPS Hostinger, com banco e credencial exclusivos para o Fokus Trader.
+- **Persistência:** estado privado do trader e logs técnicos em arquivos JSON dentro de `storage/app/private`, sob o usuário da aplicação. O acesso às APIs depende da autenticação HTTP já aplicada pelo Nginx; payload limitado a 1 MB e entradas com retenção operacional de 30 dias.
 - **Hospedagem:** mesmo VPS do Fokus Cloud, no subdomínio `trader.fokuscloud.com.br`; homologação protegida por autenticação HTTP no Nginx e TLS via Cloudflare.
 - **Mercado:** Alpaca Basic com feed IEX é o provedor escolhido para a fase 1 de simulação. Identificar a origem como IEX e não descrever os dados como consolidados de NYSE/Nasdaq. Finnhub permanece documentado como alternativa não autorizada para candles na conta testada.
 - **Interface:** painel com saldo demo, navegação para mercados, gráficos, estratégias, sinais, histórico e configurações. A seleção terá até dez ações por bolsa, com revisão a cada três horas e remoção de símbolos sem cobertura adequada.
@@ -28,6 +28,8 @@ O estado de NYSE/Nasdaq vem do endpoint autenticado Alpaca Trading API `/v2/cloc
 
 O catálogo de ações usa `/v2/assets` filtrado por listagem ativa NYSE/Nasdaq e `/stocks/bars` de um dia com `feed=iex`. O comando `php artisan market:catalog:refresh` escolhe até dez por bolsa pelo volume IEX médio dos 30 dias, requer dados na última sessão concluída e cobertura de pelo menos 80% das sessões concluídas. O arquivo fica em `storage/app/private/market-catalog.json`; o timer systemd `fokus-market-catalog.timer` refaz a seleção a cada três horas. O endpoint `/api/market/catalog` só serve a última seleção disponível. A classificação de ação ordinária/ADR usa os descritores do nome devolvido pela Alpaca e exclui termos de ETF/fundo/preferencial; validar esta classificação antes de considerar o catálogo final.
 
+As preferências locais `fokus-trader-*` sincronizam em `/api/trader/state` e são armazenadas em `storage/app/private/trader-state.json`; includes saldo demo, operações, estratégias, sinais, favoritos e layouts. O cliente hidrata o estado ao iniciar e consulta alterações remotas a cada 30 segundos. `/api/trader/client-errors` aceita somente código técnico e componente, remove entradas com mais de 30 dias e não recebe texto de operação nem dados pessoais.
+
 O adaptador anterior `App\\Services\\MarketData\\FinnhubClient` fica disponível apenas para referência de POC; a conta testada não teve acesso a candles e Finnhub não é a fonte ativa. Consulte [finnhub-poc.md](finnhub-poc.md) e [data-provider-options.md](data-provider-options.md).
 
 ## Agregação de candles
@@ -43,8 +45,8 @@ Chaves de provedores devem ficar em variáveis de ambiente no servidor e nunca n
 - A POC da conta Finnhub está registrada em [finnhub-poc.md](finnhub-poc.md); candles receberam HTTP 403 e a última cotação disponível no pré-mercado era do fechamento anterior.
 - Confirmar termos/licença aplicáveis ao Alpaca IEX para exibição, processamento e armazenamento. A conexão está validada; Alpaca Basic é IEX em tempo real, não cobertura consolidada das bolsas.
 - Fechar o catálogo de ativos por volume médio e cobertura observados no plano IEX.
-- A conta demo e estratégias estão em `localStorage` nesta etapa; para compartilhar dados entre dispositivos é necessário concluir persistência autenticada em banco.
-- Inventário de CPU/RAM/disco do VPS e estratégia de persistência isolada para o Fokus Trader.
+- A aplicação mantém `localStorage` como cache no navegador e sincroniza as mesmas preferências ao estado privado no VPS.
+- Inventário de CPU/RAM/disco do VPS.
 - Regras finais da simulação: duração de operação, taxas, execução e tratamento de saldo insuficiente.
 
 Consulte [phase-1-specification.md](phase-1-specification.md) para o escopo funcional consolidado e as decisões atuais.

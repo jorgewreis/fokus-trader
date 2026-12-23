@@ -5,6 +5,8 @@ use App\Http\Controllers\MarketDataController;
 use App\Http\Controllers\MarketCatalogController;
 use App\Http\Controllers\MarketSessionController;
 use App\Http\Controllers\FxReferenceRateController;
+use App\Http\Controllers\TraderStateController;
+use App\Http\Controllers\ClientErrorLogController;
 
 Route::get('/', function () {
     return view('trader.dashboard');
@@ -30,3 +32,9 @@ Route::get('/api/market/catalog', [MarketCatalogController::class, 'index'])
 Route::get('/api/market/fx/usd-brl', [FxReferenceRateController::class, 'show'])
     ->middleware('throttle:20,1')
     ->name('market.fx.usd-brl');
+
+Route::get('/api/trader/state', [TraderStateController::class, 'show'])->middleware('throttle:30,1')->name('trader.state.show');
+Route::put('/api/trader/state', [TraderStateController::class, 'update'])->middleware('throttle:30,1')->name('trader.state.update');
+Route::get('/api/trader/client-errors', [ClientErrorLogController::class, 'index'])->middleware('throttle:20,1')->name('trader.client-errors.index');
+Route::post('/api/trader/client-errors', [ClientErrorLogController::class, 'store'])->middleware('throttle:20,1')->name('trader.client-errors.store');
+Route::delete('/api/trader/client-errors', [ClientErrorLogController::class, 'destroy'])->middleware('throttle:5,1')->name('trader.client-errors.destroy');

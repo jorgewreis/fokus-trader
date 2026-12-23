@@ -55,7 +55,7 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 - Resultado compara preço de entrada e preço no vencimento. Retorno padrão de 80%, ajustável por ativo; empate devolve o valor da operação.
 - Limites padrão: perda diária de R$ 500,00 e 100 operações por dia, contando operações manuais e automáticas em conjunto. Limites são configuráveis.
 - Ao atingir limite de risco, bloquear novas operações e pausar estratégias até o próximo dia; avisar o usuário.
-- **Pendência bloqueante:** definir fonte, tolerância a atraso e comportamento da conversão USD/BRL. Não executar simulações de ativos em USD sem taxa válida e dentro da tolerância definida.
+- Operações em USD usam taxa de referência diária Frankfurter/BCE; consultar a cada três horas, mostrar data efetiva e bloquear cotação ausente ou com mais de 96 horas. O valor USD é arredondado a centavos e taxa/fonte/data são congeladas na operação.
 
 ## Interface e persistência
 
@@ -63,7 +63,7 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 - Busca por nome/símbolo, filtros por categoria, estado de mercado e favoritos. Favoritos limitados a dez e ordenados antes dos demais ativos; a lista de seleção deve ser atualizada a cada três horas.
 - Mostrar estado do mercado quando disponível, variação percentual, preço, volume abreviado e próximo horário no fuso do usuário. Ocultar categorias vazias.
 - O status regular de NYSE/Nasdaq usa o relógio de negociação da Alpaca; se não houver confirmação, mostrar estado indisponível. A fonte consultada não distingue pré/pós-mercado.
-- Guardar sinais, operações demo e notificações por 30 dias. Exclusão manual do histórico exige confirmação e preserva configurações/estratégias. Não há exportação nem backup nesta fase.
+- Guardar sinais, operações demo e logs técnicos por 30 dias. Histórico de operações oferece filtro por período, ativo e resultado; apagar exige confirmação e preserva configurações/estratégias. Estado do trader é sincronizado em arquivo privado do servidor; logs não guardam dados de operação nem dados pessoais. Não há exportação nem backup nesta fase.
 - Painel de saldo mostra apenas o saldo atual. Variação e reset ficam em Configurações; reset exige confirmação e preserva histórico.
 - Tema escuro inicial, layouts responsivos para desktop e celular, controles de operação demo acessíveis em telas pequenas e opções de acessibilidade configuráveis.
 
@@ -77,11 +77,9 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 
 ## Decisões ainda abertas
 
-- Fonte USD/BRL definida: Frankfurter, taxa de referência diária baseada no BCE, sem chave de API; consultar a cada três horas e exibir a data efetiva. Avisar que pode haver atraso de um dia útil. Bloquear operações em USD se a cotação não estiver disponível ou tiver mais de 96 horas; arredondar o valor convertido para centavos e congelar taxa, fonte e data efetiva no registro de cada operação.
 - Licença e condições específicas de exibição/processamento/armazenamento do Alpaca IEX para a implantação pretendida.
 - Catálogo final de ativos elegíveis conforme dados e volumes observados.
 - Métricas e critérios padrão definitivos das estratégias e parâmetros de indicadores.
-- Persistência e retenção operacional por 30 dias para histórico, sinais e operações.
 
 ## Rastreabilidade no Linear
 
