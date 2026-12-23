@@ -18,6 +18,12 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
+    'finnhub' => [
+        'base_url' => env('FINNHUB_BASE_URL', 'https://finnhub.io/api/v1'),
+        'api_key' => env('FINNHUB_API_KEY'),
+        'timeout' => (int) env('FINNHUB_TIMEOUT', 8),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

@@ -20,6 +20,8 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 4. Selecionar fonte e regra de validade para USD/BRL. Bloquear simulação em USD quando a taxa estiver ausente ou além do limite de idade aprovado.
 5. Calcular velas e indicadores com timestamps em UTC, apresentando sessões no fuso `America/New_York`.
 
+O primeiro adaptador de servidor em `App\\Services\\MarketData\\FinnhubClient` consulta status da bolsa, feriados e símbolos por código MIC. A chave é lida de `FINNHUB_API_KEY`; não deve ser passada ao navegador. A conexão permanece fora do fluxo de tela até a POC validar acesso, cobertura e limites da conta.
+
 ## Agregação de candles
 
 `App\\MarketData\\CandleAggregator` recebe candles-base de um minuto e a abertura da sessão da bolsa. Os intervalos de 2, 5 e 15 minutos são alinhados a essa abertura, e não ao relógio local do servidor. A agregação preserva open do primeiro candle, high/low extremos, close do último e soma de volume. Grupos incompletos são omitidos para manter lacunas visíveis, sem preencher preços artificiais. O serviço ainda aguarda a conexão com o adaptador de dados após a POC Finnhub.
