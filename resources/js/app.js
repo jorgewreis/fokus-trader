@@ -58,6 +58,7 @@ document.querySelectorAll('[data-exchange]').forEach((button) => {
         selectedExchange = button.dataset.exchange;
         marketListLimit = 100;
         renderMarketCatalog();
+        scheduleVisibleMarketPriceRefresh();
     });
 });
 
@@ -139,6 +140,9 @@ try {
 }
 let favoritesOnly = false;
 let marketListLimit = 100;
+const liveMarketTrades = new Map();
+let marketQuoteRefreshTimer = null;
+let lastMarketQuoteRefreshAt = 0;
 const chartRegion = document.querySelector('.chart-canvas');
 let marketBars = [];
 let selectedInterval = 1;
@@ -349,15 +353,23 @@ function renderMarketCatalog() {
         const quote = document.createElement('span');
         quote.className = 'asset-row-quote';
         const close = document.createElement('strong');
-        close.textContent = instrument.lastClose == null
-            ? 'Fechamento indisponível'
-            : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' }).format(instrument.lastClose);
+        close.dataset.marketPriceSymbol = instrument.symbol;
+        const liveTrade = liveMarketTrades.get(instrument.symbol);
+        close.textContent = liveTrade && !liveTrade.stale
+            ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' }).format(liveTrade.price)
+            : (instrument.lastClose == null
+                ? 'Fechamento indisponível'
+                : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' }).format(instrument.lastClose));
         const change = document.createElement('small');
-        change.className = instrument.changePercent > 0 ? 'is-positive' : (instrument.changePercent < 0 ? 'is-negative' : '');
-        change.textContent = instrument.changePercent == null
+        change.dataset.marketChangeSymbol = instrument.symbol;
+        const displayedChange = liveTrade && !liveTrade.stale && instrument.lastClose
+            ? ((liveTrade.price - instrument.lastClose) / instrument.lastClose) * 100
+            : instrument.changePercent;
+        change.className = displayedChange > 0 ? 'is-positive' : (displayedChange < 0 ? 'is-negative' : '');
+        change.textContent = displayedChange == null
             ? 'Variação indisponível'
-            : `${instrument.changePercent > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(instrument.changePercent)}% · ${instrument.exchange} · fechamento`;
-        if (instrument.lastBarAt) {
+            : `${displayedChange > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(displayedChange)}% · ${instrument.exchange} · ${liveTrade && !liveTrade.stale ? 'IEX ao vivo' : 'fechamento'}`;
+        if ((!liveTrade || liveTrade.stale) && instrument.lastBarAt) {
             change.textContent += ` · ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/New_York', dateStyle: 'short' }).format(new Date(instrument.lastBarAt))}`;
         }
         quote.append(close, change);
@@ -390,13 +402,73 @@ function renderMarketCatalog() {
     }
 }
 
+async function refreshVisibleMarketPrices() {
+    const list = document.querySelector('[data-assets-list]');
+    if (!list || !marketCatalog) return;
+    if (Date.now() - lastMarketQuoteRefreshAt < 20_000) return;
+    const symbols = [...new Set([...list.querySelectorAll('[data-asset-symbol]')].map((button) => button.dataset.assetSymbol).filter(Boolean))].slice(0, 100);
+    if (!symbols.length) return;
+    lastMarketQuoteRefreshAt = Date.now();
+
+    await Promise.all(Array.from({ length: Math.ceil(symbols.length / 20) }, async (_, batchIndex) => {
+        const batch = symbols.slice(batchIndex * 20, (batchIndex + 1) * 20);
+        try {
+            const query = new URLSearchParams({ symbols: batch.join(',') });
+            const response = await fetch(`/api/market/iex/trades?${query}`, { headers: { Accept: 'application/json' } });
+            if (!response.ok) return;
+            const payload = await response.json();
+            for (const symbol of batch) {
+                const trade = payload.trades?.[symbol];
+                if (trade && Number.isFinite(Number(trade.price))) liveMarketTrades.set(symbol, trade);
+                else liveMarketTrades.delete(symbol);
+            }
+        } catch {
+            // Keep the last completed close visible if live IEX quotes are unavailable.
+        }
+    }));
+
+    const instruments = Object.values(marketCatalog.exchanges ?? {}).flat();
+    for (const symbol of symbols) {
+        const trade = liveMarketTrades.get(symbol);
+        const instrument = instruments.find((item) => item.symbol === symbol);
+        const price = list.querySelector(`[data-market-price-symbol="${symbol}"]`);
+        const change = list.querySelector(`[data-market-change-symbol="${symbol}"]`);
+        if (!price || !change || !instrument) continue;
+        if (!trade || trade.stale) {
+            price.textContent = instrument.lastClose == null
+                ? 'Fechamento indisponível'
+                : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' }).format(instrument.lastClose);
+            change.textContent = instrument.changePercent == null
+                ? 'Variação indisponível'
+                : `${instrument.changePercent > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(instrument.changePercent)}% · ${instrument.exchange} · fechamento`;
+            change.classList.toggle('is-positive', instrument.changePercent > 0);
+            change.classList.toggle('is-negative', instrument.changePercent < 0);
+            continue;
+        }
+        price.textContent = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' }).format(trade.price);
+        const percent = instrument.lastClose ? ((trade.price - instrument.lastClose) / instrument.lastClose) * 100 : null;
+        change.textContent = percent == null
+            ? 'Variação indisponível · IEX ao vivo'
+            : `${percent > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(percent)}% · ${instrument.exchange} · IEX ao vivo`;
+        change.classList.toggle('is-positive', percent > 0);
+        change.classList.toggle('is-negative', percent < 0);
+    }
+}
+
+function scheduleVisibleMarketPriceRefresh() {
+    window.clearTimeout(marketQuoteRefreshTimer);
+    marketQuoteRefreshTimer = window.setTimeout(refreshVisibleMarketPrices, 700);
+}
+
 document.querySelector('[data-market-search]')?.addEventListener('input', () => {
     marketListLimit = 100;
     renderMarketCatalog();
+    scheduleVisibleMarketPriceRefresh();
 });
 document.querySelector('[data-market-status-filter]')?.addEventListener('change', () => {
     marketListLimit = 100;
     renderMarketCatalog();
+    scheduleVisibleMarketPriceRefresh();
 });
 document.querySelector('[data-favorites-only]')?.addEventListener('click', (event) => {
     marketListLimit = 100;
@@ -404,6 +476,7 @@ document.querySelector('[data-favorites-only]')?.addEventListener('click', (even
     event.currentTarget.setAttribute('aria-pressed', String(favoritesOnly));
     event.currentTarget.classList.toggle('is-active', favoritesOnly);
     renderMarketCatalog();
+    scheduleVisibleMarketPriceRefresh();
 });
 
 async function loadMarketCatalog() {
@@ -420,12 +493,14 @@ async function loadMarketCatalog() {
         if (updated) updated.textContent = 'Catálogo IEX indisponível';
     }
     renderMarketCatalog();
+    scheduleVisibleMarketPriceRefresh();
 }
 
 document.querySelector('[data-assets-list]')?.addEventListener('click', (event) => {
     if (event.target.closest('[data-market-load-more]')) {
         marketListLimit += 100;
         renderMarketCatalog();
+        scheduleVisibleMarketPriceRefresh();
         return;
     }
     const favorite = event.target.closest('[data-favorite-symbol]');
@@ -439,6 +514,7 @@ document.querySelector('[data-assets-list]')?.addEventListener('click', (event) 
         }
         try { localStorage.setItem(favoriteStorageKey, JSON.stringify(favoriteSymbols)); } catch { /* Browser storage can be disabled. */ }
         renderMarketCatalog();
+        scheduleVisibleMarketPriceRefresh();
         return;
     }
     const button = event.target.closest('[data-asset-symbol]');
@@ -458,6 +534,7 @@ document.querySelector('[data-assets-list]')?.addEventListener('click', (event) 
     const chartName = document.querySelector('[data-chart-name]');
     if (chartName) chartName.textContent = `${instrument?.name ?? selectedSymbol} · cotações da IEX`;
     renderMarketCatalog();
+    scheduleVisibleMarketPriceRefresh();
     loadBars();
     loadLatestTrade();
 });
@@ -472,7 +549,8 @@ document.querySelectorAll('[data-interval]').forEach((button) => {
 loadBars();
 loadLatestTrade();
 loadMarketCatalog();
-window.setInterval(loadLatestTrade, 5_000);
+window.setInterval(loadLatestTrade, 15_000);
+window.setInterval(refreshVisibleMarketPrices, 30_000);
 window.setInterval(loadMarketCatalog, 3 * 60 * 60 * 1000);
 if (chartCanvas && 'ResizeObserver' in window) new ResizeObserver(renderCandles).observe(chartCanvas);
 
