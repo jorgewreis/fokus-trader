@@ -85,7 +85,7 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 
 - [REI-898 — Consolidar especificação oficial da fase 1](https://linear.app/reis-developer/issue/REI-898/consolidar-especificacao-oficial-da-fase-1)
 - REI-899 — validar termos/licença, plano e limites do provedor escolhido.
-- REI-900 — registrar POC de cobertura e qualidade do provedor; Finnhub foi avaliado e substituído após a conta testada negar acesso a candles.
+- REI-900 — cancelada após a escolha da Alpaca; o resultado da avaliação Finnhub permanece em [finnhub-poc.md](finnhub-poc.md).
 - REI-902 — arquitetura e modelo de domínio.
 - REI-904 — estrutura responsiva e navegação.
 - REI-905 — catálogo e seleção de ativos.
@@ -96,4 +96,4 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 
 - Alpaca REST e WebSocket IEX autenticados no VPS; endpoint de candles de 30 dias validado com resposta real.
 - Aplicação publicada em `trader.fokuscloud.com.br`, sob autenticação de homologação.
-- Estratégias e simulações iniciais usam armazenamento local do navegador; não são compartilhadas entre dispositivos. As operações demo usam preço IEX recente, saldo BRL, duração de 1/2/5/15 minutos e liquidação por cotação IEX observada depois do vencimento. Não enviam ordens reais.
+- Estratégias e simulações sincronizam o estado privado no VPS, com `localStorage` como cache. As operações demo usam preço IEX recente, saldo BRL, duração de 1/2/5/15 minutos e liquidação por cotação IEX observada depois do vencimento. Não enviam ordens reais.

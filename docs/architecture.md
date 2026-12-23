@@ -10,7 +10,7 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 - **Persistência:** estado privado do trader e logs técnicos em arquivos JSON dentro de `storage/app/private`, sob o usuário da aplicação. O acesso às APIs depende da autenticação HTTP já aplicada pelo Nginx; payload limitado a 1 MB e entradas com retenção operacional de 30 dias.
 - **Hospedagem:** mesmo VPS do Fokus Cloud, no subdomínio `trader.fokuscloud.com.br`; homologação protegida por autenticação HTTP no Nginx e TLS via Cloudflare.
 - **Mercado:** Alpaca Basic com feed IEX é o provedor escolhido para a fase 1 de simulação. Identificar a origem como IEX e não descrever os dados como consolidados de NYSE/Nasdaq. Finnhub permanece documentado como alternativa não autorizada para candles na conta testada.
-- **Interface:** painel com saldo demo, navegação para mercados, gráficos, estratégias, sinais, histórico e configurações. A seleção terá até dez ações por bolsa, com revisão a cada três horas e remoção de símbolos sem cobertura adequada.
+- **Interface:** painel com saldo demo, navegação para mercados, gráficos, estratégias, sinais, histórico e configurações. O catálogo inclui ações elegíveis de NYSE/Nasdaq com cobertura IEX suficiente, atualizado a cada três horas; favoritos têm limite de dez por usuário.
 
 ## Modelo de domínio da fase 1
 
@@ -48,7 +48,7 @@ O worker `npm run market:stream:alpaca -- AAPL,MSFT` mantém o WebSocket IEX no 
 
 O estado de NYSE/Nasdaq vem do endpoint autenticado Alpaca Trading API `/v2/clock`, servido pela rota `/api/market/sessions` e consultado a cada minuto. O calendário `/v2/calendar` fornece abertura e fechamento regular por data, incluindo feriados e pregões curtos, e é usado para filtrar candles. Se a fonte falhar, a UI exibe estado indisponível em vez de inferir. A resposta de clock não distingue pré/pós-mercado; quando o pregão regular está fechado, a UI deixa explícito que não confirmou esses estados.
 
-O catálogo de ações usa `/v2/assets` filtrado por listagem ativa NYSE/Nasdaq e `/stocks/bars` de um dia com `feed=iex`. O comando `php artisan market:catalog:refresh` escolhe até dez por bolsa pelo volume IEX médio dos 30 dias, requer dados na última sessão concluída e cobertura de pelo menos 80% das sessões concluídas. O arquivo fica em `storage/app/private/market-catalog.json`; o timer systemd `fokus-market-catalog.timer` refaz a seleção a cada três horas. O endpoint `/api/market/catalog` só serve a última seleção disponível. A classificação de ação ordinária/ADR usa os descritores do nome devolvido pela Alpaca e exclui termos de ETF/fundo/preferencial; validar esta classificação antes de considerar o catálogo final.
+O catálogo de ações usa `/v2/assets` filtrado por listagem ativa NYSE/Nasdaq e `/stocks/bars` de um dia com `feed=iex`. O comando `php artisan market:catalog:refresh` inclui todos os símbolos que passam pela classificação de ações ordinárias/ADR, têm dados na última sessão concluída e cobertura de pelo menos 80% das sessões concluídas nos últimos 30 dias; ordena os elegíveis por volume IEX médio, sem truncar a lista. O arquivo fica em `storage/app/private/market-catalog.json`; o timer systemd `fokus-market-catalog.timer` refaz a seleção a cada três horas. A execução de 2026-12-23 retornou 150 símbolos NYSE e 2.642 Nasdaq, com 22 sessões completas e cobertura mínima de 18. A classificação baseada no nome ainda requer auditoria para emissores com descritores não convencionais.
 
 As preferências locais `fokus-trader-*` sincronizam em `/api/trader/state` e são armazenadas em `storage/app/private/trader-state.json`; inclui saldo demo, operações, notificações, estratégias, sinais, favoritos e layouts. O cliente hidrata o estado ao iniciar e consulta alterações remotas a cada 30 segundos. `/api/trader/client-errors` aceita somente código técnico e componente, remove entradas com mais de 30 dias e não recebe texto de operação nem dados pessoais.
 
@@ -68,9 +68,9 @@ Chaves de provedores devem ficar em variáveis de ambiente no servidor e nunca n
 
 - A POC da conta Finnhub está registrada em [finnhub-poc.md](finnhub-poc.md); candles receberam HTTP 403 e a última cotação disponível no pré-mercado era do fechamento anterior.
 - Confirmar termos/licença aplicáveis ao Alpaca IEX para exibição, processamento e armazenamento. A conexão está validada; Alpaca Basic é IEX em tempo real, não cobertura consolidada das bolsas.
-- Fechar o catálogo de ativos por volume médio e cobertura observados no plano IEX.
-- A aplicação mantém `localStorage` como cache no navegador e sincroniza as mesmas preferências ao estado privado no VPS.
+- Auditar a classificação do catálogo para nomes de ativos não convencionais; a seleção por cobertura IEX já foi atualizada e observada.
+- `localStorage` é cache no navegador; o estado sincroniza com armazenamento privado no VPS.
 - Inventário de CPU/RAM/disco do VPS.
-- Regras finais da simulação: duração de operação, taxas, execução e tratamento de saldo insuficiente.
+- Revisar economicamente a simulação demo antes de qualquer uso externo; atualmente ela usa durações de 1/2/5/15 minutos, liquida pela primeira cotação IEX observada após o vencimento e não envia ordens reais.
 
 Consulte [phase-1-specification.md](phase-1-specification.md) para o escopo funcional consolidado e as decisões atuais.
