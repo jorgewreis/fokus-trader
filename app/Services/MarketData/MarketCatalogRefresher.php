@@ -101,6 +101,7 @@ final class MarketCatalogRefresher
             'refreshedAt' => now('UTC')->toIso8601String(),
             'completedSessions' => count($completedSessionDates),
             'minimumCoverageSessions' => $minimumCoverage,
+            'providerSymbols' => array_values(array_unique(array_column($assets, 'symbol'))),
             'exchanges' => $byExchange,
         ];
     }

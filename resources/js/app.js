@@ -74,6 +74,7 @@ const sessionLabel = document.querySelector('[data-market-session]');
 const sessionSummary = document.querySelector('[data-market-summary]');
 const marketIndicator = document.querySelector('[data-market-indicator]');
 let marketSessionByExchange = {};
+let marketSessionDetails = {};
 function updateMarketClock() {
     if (!clock) return;
     clock.textContent = `${new Intl.DateTimeFormat('pt-BR', {
@@ -102,6 +103,7 @@ async function loadMarketSession() {
 
         const isOpen = nyse.status === 'open';
         marketSessionByExchange = { NYSE: nyse.status, NASDAQ: payload.exchanges?.Nasdaq?.status };
+        marketSessionDetails = { NYSE: nyse, NASDAQ: payload.exchanges?.Nasdaq };
         const nextEvent = isOpen ? nyse.nextClose : nyse.nextOpen;
         const eventLabel = isOpen ? 'fecha' : 'abre';
         const sessionText = nextEvent
@@ -115,6 +117,7 @@ async function loadMarketSession() {
         renderMarketCatalog();
     } catch {
         marketSessionByExchange = {};
+        marketSessionDetails = {};
         if (sessionLabel) sessionLabel.textContent = 'Status de mercado indisponível';
         if (sessionSummary) sessionSummary.textContent = 'Status de mercado indisponível';
         marketIndicator?.classList.remove('is-open', 'is-closed');
@@ -147,6 +150,38 @@ const chartRegion = document.querySelector('.chart-canvas');
 let marketBars = [];
 let selectedInterval = 1;
 let barsRequestId = 0;
+const favoriteMetaStorageKey = 'fokus-trader-market-favorite-details-v1';
+const removedFavoriteNoticeKey = 'fokus-trader-removed-favorite-notice-v1';
+let favoriteDetails = {};
+try {
+    favoriteDetails = JSON.parse(localStorage.getItem(favoriteMetaStorageKey) || '{}') || {};
+} catch {
+    favoriteDetails = {};
+}
+function showRemovedFavoritesNotice(symbols) {
+    if (!symbols.length) return;
+    const notice = `O provedor retirou ${symbols.join(', ')}; esses favoritos foram removidos.`;
+    try { localStorage.setItem(removedFavoriteNoticeKey, notice); } catch { /* Browser storage can be disabled. */ }
+    const panel = document.querySelector('[data-favorites-notice]');
+    const text = document.querySelector('[data-favorites-notice-text]');
+    if (panel && text) {
+        text.textContent = notice;
+        panel.hidden = false;
+    }
+}
+try {
+    const savedRemovedFavoriteNotice = localStorage.getItem(removedFavoriteNoticeKey);
+    if (savedRemovedFavoriteNotice) {
+        const panel = document.querySelector('[data-favorites-notice]');
+        const text = document.querySelector('[data-favorites-notice-text]');
+        if (panel && text) {
+            text.textContent = savedRemovedFavoriteNotice;
+            panel.hidden = false;
+        }
+    }
+} catch {
+    // Browser storage may be disabled.
+}
 
 function formatET(value, options = { hour: '2-digit', minute: '2-digit', hour12: false }) {
     return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/New_York', ...options }).format(new Date(value));
@@ -324,13 +359,26 @@ function renderMarketCatalog() {
     const query = document.querySelector('[data-market-search]')?.value.trim().toLocaleLowerCase('pt-BR') || '';
     const statusFilter = document.querySelector('[data-market-status-filter]')?.value || 'all';
     const allInstruments = Object.values(marketCatalog.exchanges).flat();
+    const catalogSymbols = new Set(allInstruments.map((instrument) => instrument.symbol));
+    const providerSymbols = new Set(Array.isArray(marketCatalog.providerSymbols) ? marketCatalog.providerSymbols : []);
+    const temporarilyUnavailableFavorites = favoriteSymbols
+        .filter((symbol) => providerSymbols.has(symbol) && !catalogSymbols.has(symbol))
+        .map((symbol) => ({ symbol, name: favoriteDetails[symbol]?.name || symbol, exchange: favoriteDetails[symbol]?.exchange || '', unavailable: true }));
+    allInstruments.push(...temporarilyUnavailableFavorites);
     const instruments = query || favoritesOnly ? allInstruments : (Array.isArray(exchangeInstruments) ? exchangeInstruments : []);
     const visibleInstruments = instruments.filter((instrument) => {
         const matchesSearch = !query || (instrument.symbol + ' ' + instrument.name).toLocaleLowerCase('pt-BR').includes(query);
         const matchesStatus = statusFilter === 'all' || marketSessionByExchange[instrument.exchange] === statusFilter;
         return matchesSearch && matchesStatus && (!favoritesOnly || favoriteSymbols.includes(instrument.symbol));
-    }).sort((left, right) => Number(favoriteSymbols.includes(right.symbol)) - Number(favoriteSymbols.includes(left.symbol))
-        || right.averageDailyVolume - left.averageDailyVolume);
+    }).sort((left, right) => {
+        const favoriteOrder = Number(favoriteSymbols.includes(right.symbol)) - Number(favoriteSymbols.includes(left.symbol));
+        const openOrder = Number(marketSessionByExchange[right.exchange] === 'open') - Number(marketSessionByExchange[left.exchange] === 'open');
+        const leftTrade = liveMarketTrades.get(left.symbol);
+        const rightTrade = liveMarketTrades.get(right.symbol);
+        const leftChange = leftTrade && !leftTrade.stale && left.lastClose ? ((leftTrade.price - left.lastClose) / left.lastClose) * 100 : (left.changePercent ?? -Infinity);
+        const rightChange = rightTrade && !rightTrade.stale && right.lastClose ? ((rightTrade.price - right.lastClose) / right.lastClose) * 100 : (right.changePercent ?? -Infinity);
+        return favoriteOrder || openOrder || rightChange - leftChange || (right.averageDailyVolume ?? 0) - (left.averageDailyVolume ?? 0);
+    });
 
     visibleInstruments.slice(0, marketListLimit).forEach((instrument) => {
         const row = document.createElement('div');
@@ -341,6 +389,7 @@ function renderMarketCatalog() {
         button.className = 'asset-select';
         button.dataset.assetSymbol = instrument.symbol;
         button.setAttribute('aria-pressed', String(instrument.symbol === selectedSymbol));
+        button.disabled = Boolean(instrument.unavailable);
 
         const identity = document.createElement('span');
         identity.className = 'asset-row-identity';
@@ -355,7 +404,9 @@ function renderMarketCatalog() {
         const close = document.createElement('strong');
         close.dataset.marketPriceSymbol = instrument.symbol;
         const liveTrade = liveMarketTrades.get(instrument.symbol);
-        close.textContent = liveTrade && !liveTrade.stale
+        close.textContent = instrument.unavailable
+            ? 'Sem dados IEX atuais'
+            : liveTrade && !liveTrade.stale
             ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' }).format(liveTrade.price)
             : (instrument.lastClose == null
                 ? 'Fechamento indisponível'
@@ -366,11 +417,26 @@ function renderMarketCatalog() {
             ? ((liveTrade.price - instrument.lastClose) / instrument.lastClose) * 100
             : instrument.changePercent;
         change.className = displayedChange > 0 ? 'is-positive' : (displayedChange < 0 ? 'is-negative' : '');
-        change.textContent = displayedChange == null
+        change.textContent = instrument.unavailable
+            ? 'Temporariamente indisponível · favorito mantido'
+            : displayedChange == null
             ? 'Variação indisponível'
             : `${displayedChange > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(displayedChange)}% · ${instrument.exchange} · ${liveTrade && !liveTrade.stale ? 'IEX ao vivo' : 'fechamento'}`;
-        if ((!liveTrade || liveTrade.stale) && instrument.lastBarAt) {
+        if (!instrument.unavailable && (!liveTrade || liveTrade.stale) && instrument.lastBarAt) {
             change.textContent += ` · ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/New_York', dateStyle: 'short' }).format(new Date(instrument.lastBarAt))}`;
+        }
+        if (!instrument.unavailable) {
+            const volume = document.createElement('small');
+            volume.textContent = `Vol. médio ${new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(instrument.averageDailyVolume)} IEX/dia`;
+            quote.append(volume);
+            const session = marketSessionDetails[instrument.exchange];
+            const isOpen = session?.status === 'open';
+            const nextEvent = isOpen ? session?.nextClose : session?.nextOpen;
+            const status = document.createElement('small');
+            status.textContent = session?.status === 'open' || session?.status === 'closed'
+                ? `${isOpen ? 'Aberto · fecha' : 'Fechado · abre'} ${nextEvent ? formatMarketTime(nextEvent) + ' ET' : ''}`
+                : 'Status da sessão indisponível';
+            quote.append(status);
         }
         quote.append(close, change);
         button.append(identity, quote);
@@ -487,6 +553,21 @@ async function loadMarketCatalog() {
         const payload = await response.json();
         if (payload.source !== 'Alpaca IEX' || !payload.exchanges) throw new Error('Invalid catalog response');
         marketCatalog = payload;
+        if (Array.isArray(payload.providerSymbols)) {
+            const providerSymbols = new Set(payload.providerSymbols);
+            const removed = favoriteSymbols.filter((symbol) => !providerSymbols.has(symbol));
+            if (removed.length) {
+                favoriteSymbols = favoriteSymbols.filter((symbol) => providerSymbols.has(symbol));
+                removed.forEach((symbol) => { delete favoriteDetails[symbol]; });
+                try {
+                    localStorage.setItem(favoriteStorageKey, JSON.stringify(favoriteSymbols));
+                    localStorage.setItem(favoriteMetaStorageKey, JSON.stringify(favoriteDetails));
+                } catch {
+                    // The current page still removes the unavailable favorite.
+                }
+                showRemovedFavoritesNotice(removed);
+            }
+        }
         if (updated && payload.refreshedAt) updated.textContent = `Atualizado ${formatET(payload.refreshedAt, { hour: '2-digit', minute: '2-digit', hour12: false })} ET · a cada 3 horas`;
     } catch {
         marketCatalog = null;
@@ -506,13 +587,22 @@ document.querySelector('[data-assets-list]')?.addEventListener('click', (event) 
     const favorite = event.target.closest('[data-favorite-symbol]');
     if (favorite) {
         const symbol = favorite.dataset.favoriteSymbol;
-        if (favoriteSymbols.includes(symbol)) favoriteSymbols = favoriteSymbols.filter((item) => item !== symbol);
-        else if (favoriteSymbols.length < 10) favoriteSymbols.push(symbol);
+        if (favoriteSymbols.includes(symbol)) {
+            favoriteSymbols = favoriteSymbols.filter((item) => item !== symbol);
+            delete favoriteDetails[symbol];
+        } else if (favoriteSymbols.length < 10) {
+            favoriteSymbols.push(symbol);
+            const instrument = Object.values(marketCatalog?.exchanges ?? {}).flat().find((item) => item.symbol === symbol);
+            if (instrument) favoriteDetails[symbol] = { name: instrument.name, exchange: instrument.exchange };
+        }
         else {
             favorite.title = 'Limite de 10 favoritos atingido';
             return;
         }
-        try { localStorage.setItem(favoriteStorageKey, JSON.stringify(favoriteSymbols)); } catch { /* Browser storage can be disabled. */ }
+        try {
+            localStorage.setItem(favoriteStorageKey, JSON.stringify(favoriteSymbols));
+            localStorage.setItem(favoriteMetaStorageKey, JSON.stringify(favoriteDetails));
+        } catch { /* Browser storage can be disabled. */ }
         renderMarketCatalog();
         scheduleVisibleMarketPriceRefresh();
         return;
@@ -537,6 +627,11 @@ document.querySelector('[data-assets-list]')?.addEventListener('click', (event) 
     scheduleVisibleMarketPriceRefresh();
     loadBars();
     loadLatestTrade();
+});
+
+document.querySelector('[data-dismiss-favorites-notice]')?.addEventListener('click', () => {
+    document.querySelector('[data-favorites-notice]')?.setAttribute('hidden', '');
+    try { localStorage.removeItem(removedFavoriteNoticeKey); } catch { /* Browser storage can be disabled. */ }
 });
 
 document.querySelectorAll('[data-interval]').forEach((button) => {

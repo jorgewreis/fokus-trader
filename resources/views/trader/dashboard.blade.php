@@ -117,6 +117,7 @@
                                 <button class="market-favorites-toggle" type="button" data-favorites-only aria-pressed="false">☆ Favoritos</button>
                                 <label class="market-status-filter"><span class="sr-only">Filtrar por status do mercado</span><select data-market-status-filter><option value="all">Todos os status</option><option value="open">Abertos</option><option value="closed">Fechados</option></select></label>
                             </div>
+                            <p class="favorites-notice" data-favorites-notice role="status" aria-live="polite" hidden><span data-favorites-notice-text></span><button type="button" data-dismiss-favorites-notice aria-label="Dispensar aviso">×</button></p>
                         </div>
                         <div class="exchange-tabs" role="tablist" aria-label="Bolsa de valores">
                             <button class="exchange-tab is-selected" type="button" role="tab" aria-selected="true" data-exchange="NYSE">NYSE</button>
