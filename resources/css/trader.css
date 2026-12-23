@@ -20,6 +20,12 @@ button { color: inherit; }
 a { color: inherit; text-decoration: none; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
+/* Keep labels and icons on a shared center line across dashboard controls. */
+.app-shell button:not(.asset-row) { display: inline-flex; align-items: center; justify-content: center; gap: .5em; text-align: center; vertical-align: middle; line-height: 1.2; }
+.app-shell button > svg { display: block; flex: 0 0 auto; align-self: center; }
+.app-shell button > span:not(.asset-row-identity):not(.asset-row-volume) { display: inline-flex; align-items: center; align-self: center; line-height: inherit; vertical-align: middle; }
+.app-shell span { vertical-align: middle; }
+
 .app-shell { min-height: 100vh; }
 .sidebar { position: fixed; z-index: 30; inset: 0 auto 0 0; display: flex; width: var(--sidebar-width); flex-direction: column; padding: 25px 15px 16px; border-right: 1px solid #1a212a; background: #0c1016; }
 .brand { display: flex; width: fit-content; align-items: center; gap: 11px; margin: 1px 0 54px 9px; }
