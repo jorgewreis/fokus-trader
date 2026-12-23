@@ -15,7 +15,7 @@ final class AlpacaMarketDataClient
      * Get the latest IEX trades for a batch of symbols.
      *
      * @param  list<string>  $symbols
-     * @return array<string, array{price: float, size: int, time: DateTimeImmutable, exchange: string}>
+     * @return array<string, array{price: float, size: int, time: DateTimeImmutable, source: string, exchangeCode: string}>
      */
     public function latestTrades(array $symbols): array
     {
@@ -40,7 +40,8 @@ final class AlpacaMarketDataClient
                 'price' => (float) $trade['p'],
                 'size' => (int) $trade['s'],
                 'time' => new DateTimeImmutable((string) $trade['t']),
-                'exchange' => (string) ($trade['x'] ?? 'IEX'),
+                'source' => 'IEX',
+                'exchangeCode' => (string) ($trade['x'] ?? ''),
             ];
         }
 

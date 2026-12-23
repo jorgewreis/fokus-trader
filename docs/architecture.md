@@ -20,7 +20,9 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 4. Selecionar fonte e regra de validade para USD/BRL. Bloquear simulação em USD quando a taxa estiver ausente ou além do limite de idade aprovado.
 5. Calcular velas e indicadores com timestamps em UTC, apresentando sessões no fuso `America/New_York`.
 
-`App\\Services\\MarketData\\AlpacaMarketDataClient` usa autenticação server-side, força `feed=iex`, lê candles de 1 minuto em páginas e obtém últimas negociações para lotes de até 30 símbolos. Credenciais ficam em `APCA_API_KEY_ID` e `APCA_API_SECRET_KEY`; não devem ser passadas ao navegador. A integração ainda requer credenciais Alpaca válidas e teste real antes de habilitar dados na interface.
+`App\\Services\\MarketData\\AlpacaMarketDataClient` usa autenticação server-side, força `feed=iex`, lê candles de 1 minuto em páginas e obtém últimas negociações para lotes de até 30 símbolos. Credenciais ficam em `APCA_API_KEY_ID` e `APCA_API_SECRET_KEY`; não devem ser passadas ao navegador. Uma chamada REST de trade e candles e uma autenticação/inscrição WebSocket reais foram validadas; ver [alpaca-poc.md](alpaca-poc.md). A interface ainda deve verificar idade do último trade e exibir a origem IEX.
+
+Rotas locais limitadas por taxa estão disponíveis em `/api/market/iex/trades` e `/api/market/iex/bars`; ambas respondem somente a dados IEX. Implementar autenticação da aplicação antes de expor esses endpoints na implantação pública.
 
 O adaptador anterior `App\\Services\\MarketData\\FinnhubClient` fica disponível para POC de status, feriados, símbolos e candles, mas a conta testada não teve acesso a candles. Consulte [finnhub-poc.md](finnhub-poc.md) e [data-provider-options.md](data-provider-options.md).
 
