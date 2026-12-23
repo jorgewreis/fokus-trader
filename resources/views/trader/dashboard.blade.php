@@ -60,7 +60,7 @@
             <section class="page-panel is-visible" id="panel-mercados" data-panel="mercados" aria-labelledby="market-heading">
                 <div class="welcome-row">
                     <div><h2 id="market-heading">Visão de mercado</h2><p>NYSE e Nasdaq · pregão regular</p></div>
-                    <div class="connection-state" role="status" aria-live="polite"><span class="connection-dot"></span><span>Finnhub em validação</span></div>
+                    <div class="connection-state" role="status" aria-live="polite"><span class="connection-dot" data-provider-dot></span><span data-provider-status>Alpaca IEX conectando</span></div>
                 </div>
 
                 <div class="market-layout">
@@ -68,8 +68,9 @@
                         <section class="chart-panel" aria-labelledby="chart-heading">
                             <div class="chart-panel-header">
                                 <div class="chart-title-group">
-                                    <div class="asset-symbol-placeholder" aria-hidden="true">···</div>
-                                    <div><h3 id="chart-heading">Gráfico de candles</h3><p>Selecione um ativo após validar a cobertura</p></div>
+                                    <div class="asset-symbol-placeholder" data-chart-symbol aria-hidden="true">AAPL</div>
+                                    <div><h3 id="chart-heading">AAPL <span class="market-source-badge">IEX</span></h3><p>Ativo de teste · cotações da IEX</p></div>
+                                    <div class="chart-live-quote" aria-live="polite"><strong data-live-price>—</strong><span data-live-state>Aguardando negociação</span></div>
                                 </div>
                             </div>
                             <div class="chart-toolbar" aria-label="Intervalo das velas">
@@ -81,17 +82,18 @@
                                 </div>
                                 <span class="chart-session">Pregão regular · America/New_York</span>
                             </div>
-                            <div class="chart-canvas" aria-label="Área do gráfico sem dados de mercado conectados">
+                            <div class="chart-canvas" aria-label="Gráfico de candles AAPL com dados IEX">
                                 <div class="chart-grid" aria-hidden="true"></div>
-                                <div class="chart-empty-state">
+                                <canvas class="chart-plot" data-chart-canvas hidden aria-label="Candles de um minuto de AAPL, origem IEX"></canvas>
+                                <div class="chart-empty-state" data-chart-empty-state>
                                     <span class="chart-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 19V9m5 10V5m5 14v-7m5 7V7M3 19.5h18"/></svg></span>
-                                    <strong>Aguardando dados de mercado</strong>
-                                    <p>O gráfico será ativado depois da validação de licença e cobertura do Finnhub.</p>
+                                    <strong data-chart-message>Aguardando candles IEX</strong>
+                                    <p>O gráfico usa candles reais da Alpaca Basic. A lista de ativos e favoritos será integrada após a seleção por liquidez.</p>
                                     <span class="chart-timezone">Horários exibidos no fuso da bolsa</span>
                                 </div>
                                 <span class="chart-axis-label axis-top">—</span><span class="chart-axis-label axis-middle">—</span><span class="chart-axis-label axis-bottom">—</span>
                             </div>
-                            <div class="chart-panel-footer"><span><span class="footer-dot"></span>Dados indisponíveis</span><span>Histórico de até 30 dias após conexão</span></div>
+                            <div class="chart-panel-footer"><span><span class="footer-dot" data-chart-footer-dot></span><span data-chart-footer-state>Aguardando worker IEX</span></span><span data-chart-updated>Histórico IEX de até 30 dias</span></div>
                         </section>
 
                         <section class="strategies-panel" aria-labelledby="strategies-heading">
@@ -115,8 +117,8 @@
                         </div>
                         <div class="asset-list-empty" role="status" aria-live="polite">
                             <span class="empty-orbit" aria-hidden="true"><span></span></span>
-                            <strong data-exchange-title>Lista da NYSE pendente</strong>
-                            <p>Os ativos serão escolhidos após verificar dados em tempo real e volume médio dos últimos 30 dias.</p>
+                                    <strong data-exchange-title>Lista da NYSE pendente</strong>
+                                    <p>O catálogo Alpaca está acessível; falta selecionar ações elegíveis pelo volume médio e limitar os favoritos.</p>
                             <span class="empty-count">Até 10 ações · somente pregão regular</span>
                         </div>
                         <div class="assets-panel-footer"><span class="refresh-mark" aria-hidden="true">↻</span><span>Revisão automática a cada 3 horas</span></div>
@@ -125,7 +127,7 @@
             </section>
 
             <section class="page-panel secondary-panel" id="panel-graficos" data-panel="graficos" aria-labelledby="graphics-heading" hidden>
-                <div class="secondary-panel-content"><span class="secondary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19.5h16M5.5 16V8m4 8V4.5m4 11.5v-5m4 5V6"/></svg></span><h2 id="graphics-heading">Gráficos</h2><p>Os candles serão carregados quando o Finnhub passar pela validação de cobertura e licença.</p><a href="#mercados" class="text-link" data-nav-link="mercados">Voltar para mercados <span aria-hidden="true">→</span></a></div>
+                <div class="secondary-panel-content"><span class="secondary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19.5h16M5.5 16V8m4 8V4.5m4 11.5v-5m4 5V6"/></svg></span><h2 id="graphics-heading">Gráficos</h2><p>Dados da Alpaca Basic são recebidos via feed IEX e exibidos com idade e origem identificadas.</p><a href="#mercados" class="text-link" data-nav-link="mercados">Voltar para mercados <span aria-hidden="true">→</span></a></div>
             </section>
 
             <section class="page-panel secondary-panel" id="panel-estrategias" data-panel="estrategias" aria-labelledby="strategies-page-heading" hidden>

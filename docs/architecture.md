@@ -22,7 +22,7 @@ O Fokus Trader é uma aplicação web de acompanhamento gráfico e simulação. 
 
 `App\\Services\\MarketData\\AlpacaMarketDataClient` usa autenticação server-side, força `feed=iex`, lê candles de 1 minuto em páginas e obtém últimas negociações para lotes de até 30 símbolos. Credenciais ficam em `APCA_API_KEY_ID` e `APCA_API_SECRET_KEY`; não devem ser passadas ao navegador. Uma chamada REST de trade e candles e uma autenticação/inscrição WebSocket reais foram validadas; ver [alpaca-poc.md](alpaca-poc.md). A interface ainda deve verificar idade do último trade e exibir a origem IEX.
 
-Rotas locais limitadas por taxa estão disponíveis em `/api/market/iex/trades` e `/api/market/iex/bars`; ambas respondem somente a dados IEX. Implementar autenticação da aplicação antes de expor esses endpoints na implantação pública.
+O worker `npm run market:stream:alpaca -- AAPL,MSFT` mantém o WebSocket IEX no servidor e grava o último estado em `storage/app/private/alpaca-iex-stream.json`. A rota de negociações lê primeiro esse estado e usa REST quando não há trade em cache. Rotas locais limitadas por taxa estão disponíveis em `/api/market/iex/trades` e `/api/market/iex/bars`; ambas respondem somente a dados IEX. Implementar autenticação da aplicação antes de expor esses endpoints na implantação pública.
 
 O adaptador anterior `App\\Services\\MarketData\\FinnhubClient` fica disponível para POC de status, feriados, símbolos e candles, mas a conta testada não teve acesso a candles. Consulte [finnhub-poc.md](finnhub-poc.md) e [data-provider-options.md](data-provider-options.md).
 

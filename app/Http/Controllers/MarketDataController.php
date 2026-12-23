@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\MarketData\Candle;
+use App\MarketData\CandleAggregator;
 use App\Services\MarketData\AlpacaMarketDataClient;
 use DateTimeImmutable;
+use DateTimeZone;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,33 +26,66 @@ final class MarketDataController extends Controller
             $now = now('UTC');
             $trades = [];
 
-            foreach ($alpaca->latestTrades($symbols) as $symbol => $trade) {
-                $ageSeconds = max(0, $now->timestamp - (int) $trade['time']->format('U'));
-                $trades[$symbol] = [
-                    'price' => $trade['price'],
-                    'size' => $trade['size'],
-                    'time' => $trade['time']->format(DATE_ATOM),
-                    'ageSeconds' => $ageSeconds,
-                    'stale' => $ageSeconds > 30,
-                    'source' => 'IEX',
-                    'exchangeCode' => $trade['exchangeCode'],
-                ];
+            $stream = $this->streamSnapshot();
+            $streamTrades = is_array($stream['latestTrades'] ?? null) ? $stream['latestTrades'] : [];
+            $missingSymbols = [];
+
+            foreach ($symbols as $symbol) {
+                $streamTrade = $streamTrades[$symbol] ?? null;
+                if (! is_array($streamTrade) || ! isset($streamTrade['price'], $streamTrade['time']) || ! is_numeric($streamTrade['price'])) {
+                    $missingSymbols[] = $symbol;
+                    continue;
+                }
+
+                try {
+                    $time = new DateTimeImmutable((string) $streamTrade['time']);
+                } catch (Exception) {
+                    $missingSymbols[] = $symbol;
+                    continue;
+                }
+
+                $trades[$symbol] = $this->formatTrade(
+                    (float) $streamTrade['price'],
+                    (int) ($streamTrade['size'] ?? 0),
+                    $time,
+                    (string) ($streamTrade['exchangeCode'] ?? ''),
+                    $now,
+                );
             }
 
-            return ['source' => 'IEX', 'trades' => $trades, 'receivedAt' => $now->toIso8601String()];
+            if ($missingSymbols !== [] && ($stream['status'] ?? null) !== 'connected') {
+                foreach ($alpaca->latestTrades($missingSymbols) as $symbol => $trade) {
+                    $trades[$symbol] = $this->formatTrade(
+                        $trade['price'],
+                        $trade['size'],
+                        $trade['time'],
+                        $trade['exchangeCode'],
+                        $now,
+                    );
+                }
+            }
+
+            return [
+                'source' => 'IEX',
+                'streamStatus' => $stream['status'] ?? 'unavailable',
+                'streamReceivedAt' => $stream['receivedAt'] ?? null,
+                'trades' => $trades,
+                'receivedAt' => $now->toIso8601String(),
+            ];
         });
 
         return response()->json($result);
     }
 
-    public function minuteBars(Request $request, AlpacaMarketDataClient $alpaca): JsonResponse
+    public function minuteBars(Request $request, AlpacaMarketDataClient $alpaca, CandleAggregator $aggregator): JsonResponse
     {
         $symbol = strtoupper(trim((string) $request->query('symbol', '')));
+        $interval = filter_var($request->query('interval', '1'), FILTER_VALIDATE_INT);
         $fromValue = $request->query('from');
         $toValue = $request->query('to');
 
-        if (! $this->isValidSymbol($symbol) || ! is_string($fromValue) || ! is_string($toValue)) {
-            return response()->json(['error' => 'Provide a valid symbol and ISO 8601 from/to timestamps.'], 422);
+        if (! $this->isValidSymbol($symbol) || ! in_array($interval, [1, 2, 5, 15], true) || ! is_string($fromValue) || ! is_string($toValue)) {
+            return response()->json(['error' => 'Provide a valid symbol, interval (1, 2, 5, 15) and ISO 8601 from/to timestamps.'], 422);
         }
 
         try {
@@ -63,14 +99,15 @@ final class MarketDataController extends Controller
             return response()->json(['error' => 'The candle range must be positive and at most 30 days.'], 422);
         }
 
-        $cacheKey = 'alpaca:minute-bars:'.hash('sha256', $symbol.'|'.$from->format(DATE_ATOM).'|'.$to->format(DATE_ATOM));
-        $result = Cache::remember($cacheKey, now()->addSeconds(30), function () use ($alpaca, $symbol, $from, $to): array {
+        $cacheKey = 'alpaca:minute-bars:'.hash('sha256', $symbol.'|'.$interval.'|'.$from->format(DATE_ATOM).'|'.$to->format(DATE_ATOM));
+        $result = Cache::remember($cacheKey, now()->addSeconds(30), function () use ($alpaca, $aggregator, $symbol, $from, $to, $interval): array {
             $bars = $alpaca->minuteBars([$symbol], $from, $to)[$symbol] ?? [];
+            $bars = $this->aggregateRegularSessionBars($bars, $aggregator, $interval);
 
             return [
                 'symbol' => $symbol,
                 'source' => 'IEX',
-                'timeframe' => '1Min',
+                'timeframe' => $interval.'Min',
                 'bars' => array_map(static fn ($bar): array => [
                     'time' => $bar->openTime->format(DATE_ATOM),
                     'open' => $bar->open,
@@ -105,5 +142,62 @@ final class MarketDataController extends Controller
     private function isValidSymbol(string $symbol): bool
     {
         return preg_match('/^[A-Z0-9][A-Z0-9.\-]{0,14}$/', $symbol) === 1;
+    }
+
+    /** @param list<Candle> $candles
+     *  @return list<Candle>
+     */
+    private function aggregateRegularSessionBars(array $candles, CandleAggregator $aggregator, int $interval): array
+    {
+        $timezone = new DateTimeZone('America/New_York');
+        $sessions = [];
+
+        foreach ($candles as $candle) {
+            $localTime = $candle->openTime->setTimezone($timezone);
+            $clock = $localTime->format('H:i');
+            if ($clock < '09:30' || $clock >= '16:00') {
+                continue;
+            }
+            $sessions[$localTime->format('Y-m-d')][] = $candle;
+        }
+
+        $result = [];
+        foreach ($sessions as $date => $sessionCandles) {
+            $sessionOpen = new DateTimeImmutable($date.' 09:30:00', $timezone);
+            array_push($result, ...$aggregator->aggregate($sessionCandles, $sessionOpen, $interval));
+        }
+
+        usort($result, static fn (Candle $left, Candle $right): int => $left->openTime <=> $right->openTime);
+
+        return $result;
+    }
+
+    /** @return array<string, mixed> */
+    private function streamSnapshot(): array
+    {
+        $path = storage_path('app/private/alpaca-iex-stream.json');
+        if (! is_file($path)) {
+            return [];
+        }
+
+        $snapshot = json_decode((string) file_get_contents($path), true);
+
+        return is_array($snapshot) ? $snapshot : [];
+    }
+
+    /** @return array{price: float, size: int, time: string, ageSeconds: int, stale: bool, source: string, exchangeCode: string} */
+    private function formatTrade(float $price, int $size, DateTimeImmutable $time, string $exchangeCode, \Illuminate\Support\Carbon $now): array
+    {
+        $ageSeconds = max(0, $now->timestamp - (int) $time->format('U'));
+
+        return [
+            'price' => $price,
+            'size' => $size,
+            'time' => $time->format(DATE_ATOM),
+            'ageSeconds' => $ageSeconds,
+            'stale' => $ageSeconds > 30,
+            'source' => 'IEX',
+            'exchangeCode' => $exchangeCode,
+        ];
     }
 }

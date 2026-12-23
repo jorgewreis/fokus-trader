@@ -72,6 +72,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .settings-content { width: min(100%, 610px); }.settings-summary { display: grid; width: 100%; gap: 0; margin-top: 12px; border: 1px solid #252e37; border-radius: 8px; background: #10161d; }.settings-summary div { display: flex; min-height: 52px; align-items: center; justify-content: space-between; gap: 14px; padding: 0 15px; border-bottom: 1px solid #202832; }.settings-summary div:last-child { border-bottom: 0; }.settings-summary span { color: #85919d; font-size: 11px; }.settings-summary strong { color: #dfe5e9; font-size: 11px; font-weight: 600; }.settings-summary .pending-value { color: #d6b878; }
 .mobile-scrim { display: none; }
 
+.market-source-badge { display: inline-block; margin-left: 5px; padding: 3px 5px; border: 1px solid rgba(128, 228, 186, .22); border-radius: 4px; background: rgba(128, 228, 186, .08); color: #94dfba; font-size: 8px; font-weight: 700; letter-spacing: .45px; vertical-align: 2px; }
+.chart-live-quote { display: grid; justify-items: end; gap: 4px; margin-left: auto; text-align: right; }
+.chart-live-quote strong { color: #e8f3ed; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 650; }
+.chart-live-quote span { color: #788691; font-size: 9px; }
+.chart-plot { position: absolute; z-index: 1; inset: 0; }
+.chart-axis-label { z-index: 2; }
+.connection-dot.is-live, .footer-dot.is-live { background: #71d9a9; box-shadow: 0 0 0 3px rgba(113, 217, 169, .1); }
+
 @media (max-width: 1160px) {
     :root { --sidebar-width: 210px; }
     .topbar { padding-right: 24px; padding-left: 24px; }.content-area { padding-right: 24px; padding-left: 24px; }.market-layout { grid-template-columns: minmax(0, 1fr) 285px; gap: 13px; }.topbar-right { gap: 15px; }
