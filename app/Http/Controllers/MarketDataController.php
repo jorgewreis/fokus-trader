@@ -104,6 +104,15 @@ final class MarketDataController extends Controller
         $cacheKey = 'alpaca:minute-bars:'.hash('sha256', $symbol.'|'.$interval.'|'.$from->format(DATE_ATOM).'|'.$to->format(DATE_ATOM));
         $result = Cache::remember($cacheKey, now()->addSeconds(30), function () use ($alpaca, $aggregator, $symbol, $from, $to, $interval): array {
             $bars = $alpaca->minuteBars([$symbol], $from, $to)[$symbol] ?? [];
+            $streamBar = $this->latestStreamBar($symbol, $from, $to);
+            if ($streamBar !== null) {
+                $bars = array_values(array_filter(
+                    $bars,
+                    static fn (Candle $bar): bool => $bar->openTime->getTimestamp() !== $streamBar->openTime->getTimestamp(),
+                ));
+                $bars[] = $streamBar;
+                usort($bars, static fn (Candle $left, Candle $right): int => $left->openTime <=> $right->openTime);
+            }
             $bars = $this->aggregateRegularSessionBars($bars, $aggregator, $interval);
 
             return [
@@ -185,6 +194,47 @@ final class MarketDataController extends Controller
         $snapshot = json_decode((string) file_get_contents($path), true);
 
         return is_array($snapshot) ? $snapshot : [];
+    }
+
+    private function latestStreamBar(string $symbol, DateTimeImmutable $from, DateTimeImmutable $to): ?Candle
+    {
+        $snapshot = $this->streamSnapshot();
+        $bar = $snapshot['latestBars'][$symbol] ?? null;
+        if (($snapshot['source'] ?? null) !== 'IEX' || ! is_array($bar)
+            || ! is_string($bar['time'] ?? null)
+            || ! $this->hasValidStreamBar($bar)) {
+            return null;
+        }
+
+        try {
+            $openTime = new DateTimeImmutable($bar['time']);
+            if ($openTime < $from || $openTime > $to) {
+                return null;
+            }
+
+            return new Candle(
+                openTime: $openTime,
+                open: (float) $bar['open'],
+                high: (float) $bar['high'],
+                low: (float) $bar['low'],
+                close: (float) $bar['close'],
+                volume: (float) $bar['volume'],
+            );
+        } catch (Exception) {
+            return null;
+        }
+    }
+
+    /** @param array<string, mixed> $bar */
+    private function hasValidStreamBar(array $bar): bool
+    {
+        foreach (['open', 'high', 'low', 'close', 'volume'] as $field) {
+            if (! isset($bar[$field]) || ! is_numeric($bar[$field])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @return array{price: float, size: int, time: string, ageSeconds: int, stale: bool, source: string, transport: string, exchangeCode: string} */

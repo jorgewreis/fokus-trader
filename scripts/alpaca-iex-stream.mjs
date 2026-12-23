@@ -52,6 +52,11 @@ const snapshot = {
     latestBars: {},
 };
 
+const isCurrentOrNewerEvent = (incomingTime, currentTime) => {
+    const incoming = Date.parse(incomingTime);
+    return Number.isFinite(incoming) && (!currentTime || incoming >= Date.parse(currentTime));
+};
+
 function persist() {
     const tempPath = `${outputPath}.tmp`;
     writeFileSync(tempPath, JSON.stringify(snapshot));
@@ -94,11 +99,9 @@ function connect() {
         if (!Array.isArray(events)) return;
         for (const event of events) {
             if (event?.T === 'success' && event.msg === 'authenticated') {
-                snapshot.status = 'connected';
-                snapshot.connectedAt = new Date().toISOString();
-                reconnectDelay = 1000;
+                snapshot.status = 'subscribing';
                 socket.send(JSON.stringify({ action: 'subscribe', trades: symbols, bars: symbols }));
-                log(`authenticated; subscribed to ${symbols.length} IEX symbol(s)`);
+                log(`authenticated; requesting ${symbols.length} IEX trade/bar subscription(s)`);
                 persist();
                 continue;
             }
@@ -107,10 +110,29 @@ function connect() {
                 snapshot.status = 'unavailable';
                 log(`provider error code=${event.code ?? 'unknown'}`);
                 persist();
+                socket.close(4000, 'provider rejected IEX stream request');
                 continue;
             }
 
-            if (event?.T === 't' && typeof event.S === 'string') {
+            if (event?.T === 'subscription') {
+                const tradeSubscriptions = Array.isArray(event.trades) ? event.trades : [];
+                const barSubscriptions = Array.isArray(event.bars) ? event.bars : [];
+                const subscriptionsConfirmed = symbols.every((symbol) => tradeSubscriptions.includes(symbol) && barSubscriptions.includes(symbol));
+                snapshot.status = subscriptionsConfirmed ? 'connected' : 'unavailable';
+                if (subscriptionsConfirmed) {
+                    snapshot.connectedAt = new Date().toISOString();
+                    reconnectDelay = 1000;
+                    log(`subscription confirmed for ${symbols.length} IEX symbol(s)`);
+                } else {
+                    log('provider did not confirm every requested IEX subscription');
+                }
+                persist();
+                continue;
+            }
+
+            if (event?.T === 't' && typeof event.S === 'string' && symbols.includes(event.S)
+                && typeof event.t === 'string' && Number.isFinite(Number(event.p)) && Number.isFinite(Number(event.s))
+                && isCurrentOrNewerEvent(event.t, snapshot.latestTrades[event.S]?.time)) {
                 snapshot.latestTrades[event.S] = {
                     price: event.p,
                     size: event.s,
@@ -121,7 +143,10 @@ function connect() {
                 snapshot.receivedAt = new Date().toISOString();
             }
 
-            if ((event?.T === 'b' || event?.T === 'u') && typeof event.S === 'string') {
+            if ((event?.T === 'b' || event?.T === 'u') && typeof event.S === 'string' && symbols.includes(event.S)
+                && typeof event.t === 'string'
+                && ['o', 'h', 'l', 'c', 'v'].every((key) => Number.isFinite(Number(event[key])))
+                && isCurrentOrNewerEvent(event.t, snapshot.latestBars[event.S]?.time)) {
                 snapshot.latestBars[event.S] = {
                     time: event.t,
                     open: event.o,

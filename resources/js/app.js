@@ -314,10 +314,17 @@ async function loadLatestTrade() {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const payload = await response.json();
         const trade = payload.trades?.[selectedSymbol];
+        const streamStatus = payload.streamStatus;
 
-        if (status) status.textContent = trade?.transport === 'rest'
-            ? 'Alpaca IEX · REST'
-            : (payload.streamStatus === 'connected' ? 'Alpaca IEX conectado' : 'Alpaca IEX · REST');
+        if (status) {
+            if (trade?.stale) status.textContent = 'Alpaca IEX · dados atrasados';
+            else if (trade?.transport === 'websocket') status.textContent = 'Alpaca IEX conectado';
+            else if (['connecting', 'subscribing', 'reconnecting'].includes(streamStatus)) status.textContent = 'Alpaca IEX reconectando · REST';
+            else if (streamStatus === 'unavailable' || streamStatus === 'stopped') status.textContent = 'Alpaca IEX indisponível · REST';
+            else if (trade?.transport === 'rest') status.textContent = 'Alpaca IEX · REST';
+            else if (streamStatus === 'connected') status.textContent = 'Alpaca IEX conectado';
+            else status.textContent = 'Alpaca IEX indisponível';
+        }
         dot?.classList.toggle('is-live', Boolean(trade && !trade.stale));
 
         if (!trade || trade.stale) {
