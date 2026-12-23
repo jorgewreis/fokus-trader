@@ -50,10 +50,9 @@ class AuthenticationController extends Controller
             return back()->withErrors(['email' => 'Muitas tentativas. Aguarde 15 minutos e tente novamente.'])->onlyInput('email');
         }
 
-        if (! Auth::attempt(['email' => Str::lower($data['email']), 'password' => $data['password']]) || ! $request->user()?->hasVerifiedEmail()) {
-            Auth::logout();
+        if (! Auth::attempt(['email' => Str::lower($data['email']), 'password' => $data['password']])) {
             \Illuminate\Support\Facades\RateLimiter::hit($key, 900);
-            return back()->withErrors(['email' => 'Credenciais incorretas ou e-mail ainda não confirmado.'])->onlyInput('email');
+            return back()->withErrors(['email' => 'E-mail ou senha incorretos.'])->onlyInput('email');
         }
 
         \Illuminate\Support\Facades\RateLimiter::clear($key);
