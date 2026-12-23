@@ -111,6 +111,10 @@
 
                     <aside class="assets-panel" aria-labelledby="assets-heading">
                         <div class="assets-panel-header"><div><h3 id="assets-heading">Ações acompanhadas</h3><p>Lista inicial por liquidez e cobertura</p></div></div>
+                        <div class="market-list-tools">
+                            <label class="market-search"><span class="sr-only">Buscar ativo</span><input type="search" data-market-search placeholder="Buscar nome ou símbolo" autocomplete="off"></label>
+                            <button class="market-favorites-toggle" type="button" data-favorites-only aria-pressed="false">☆ Favoritos</button>
+                        </div>
                         <div class="exchange-tabs" role="tablist" aria-label="Bolsa de valores">
                             <button class="exchange-tab is-selected" type="button" role="tab" aria-selected="true" data-exchange="NYSE">NYSE</button>
                             <button class="exchange-tab" type="button" role="tab" aria-selected="false" data-exchange="NASDAQ">Nasdaq</button>

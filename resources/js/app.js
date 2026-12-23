@@ -123,6 +123,15 @@ const chartMessage = document.querySelector('[data-chart-message]');
 let selectedSymbol = document.querySelector('[data-chart-symbol]')?.textContent.trim() || 'AAPL';
 let selectedExchange = 'NYSE';
 let marketCatalog = null;
+const favoriteStorageKey = 'fokus-trader-market-favorites-v1';
+let favoriteSymbols = [];
+try {
+    const storedFavorites = JSON.parse(localStorage.getItem(favoriteStorageKey) || '[]');
+    if (Array.isArray(storedFavorites)) favoriteSymbols = storedFavorites.filter((symbol) => typeof symbol === 'string').slice(0, 10);
+} catch {
+    favoriteSymbols = [];
+}
+let favoritesOnly = false;
 const chartRegion = document.querySelector('.chart-canvas');
 let marketBars = [];
 let selectedInterval = 1;
@@ -301,13 +310,22 @@ function renderMarketCatalog() {
         return;
     }
 
-    instruments.forEach((instrument) => {
+    const query = document.querySelector('[data-market-search]')?.value.trim().toLocaleLowerCase('pt-BR') || '';
+    const visibleInstruments = instruments.filter((instrument) => {
+        const matchesSearch = !query || (instrument.symbol + ' ' + instrument.name).toLocaleLowerCase('pt-BR').includes(query);
+        return matchesSearch && (!favoritesOnly || favoriteSymbols.includes(instrument.symbol));
+    }).sort((left, right) => Number(favoriteSymbols.includes(right.symbol)) - Number(favoriteSymbols.includes(left.symbol))
+        || right.averageDailyVolume - left.averageDailyVolume);
+
+    visibleInstruments.forEach((instrument) => {
+        const row = document.createElement('div');
+        row.className = 'asset-row';
+        if (instrument.symbol === selectedSymbol) row.classList.add('is-selected');
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'asset-row';
+        button.className = 'asset-select';
         button.dataset.assetSymbol = instrument.symbol;
         button.setAttribute('aria-pressed', String(instrument.symbol === selectedSymbol));
-        if (instrument.symbol === selectedSymbol) button.classList.add('is-selected');
 
         const identity = document.createElement('span');
         identity.className = 'asset-row-identity';
@@ -321,9 +339,34 @@ function renderMarketCatalog() {
         volume.className = 'asset-row-volume';
         volume.textContent = `${new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(instrument.averageDailyVolume)} IEX/dia`;
         button.append(identity, volume);
-        list.append(button);
+        const favorite = document.createElement('button');
+        favorite.type = 'button';
+        favorite.className = 'asset-favorite';
+        favorite.dataset.favoriteSymbol = instrument.symbol;
+        const isFavorite = favoriteSymbols.includes(instrument.symbol);
+        favorite.textContent = isFavorite ? '★' : '☆';
+        favorite.setAttribute('aria-label', (isFavorite ? 'Remover ' : 'Adicionar ') + instrument.symbol + (isFavorite ? ' dos favoritos' : ' aos favoritos'));
+        favorite.setAttribute('aria-pressed', String(isFavorite));
+        row.append(button, favorite);
+        list.append(row);
     });
+    if (visibleInstruments.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'asset-filter-empty';
+        empty.textContent = favoritesOnly && favoriteSymbols.length === 0
+            ? 'Você ainda não adicionou favoritos.'
+            : 'Nenhum ativo corresponde à busca.';
+        list.append(empty);
+    }
 }
+
+document.querySelector('[data-market-search]')?.addEventListener('input', renderMarketCatalog);
+document.querySelector('[data-favorites-only]')?.addEventListener('click', (event) => {
+    favoritesOnly = !favoritesOnly;
+    event.currentTarget.setAttribute('aria-pressed', String(favoritesOnly));
+    event.currentTarget.classList.toggle('is-active', favoritesOnly);
+    renderMarketCatalog();
+});
 
 async function loadMarketCatalog() {
     const updated = document.querySelector('[data-catalog-updated]');
@@ -342,6 +385,19 @@ async function loadMarketCatalog() {
 }
 
 document.querySelector('[data-assets-list]')?.addEventListener('click', (event) => {
+    const favorite = event.target.closest('[data-favorite-symbol]');
+    if (favorite) {
+        const symbol = favorite.dataset.favoriteSymbol;
+        if (favoriteSymbols.includes(symbol)) favoriteSymbols = favoriteSymbols.filter((item) => item !== symbol);
+        else if (favoriteSymbols.length < 10) favoriteSymbols.push(symbol);
+        else {
+            favorite.title = 'Limite de 10 favoritos atingido';
+            return;
+        }
+        try { localStorage.setItem(favoriteStorageKey, JSON.stringify(favoriteSymbols)); } catch { /* Browser storage can be disabled. */ }
+        renderMarketCatalog();
+        return;
+    }
     const button = event.target.closest('[data-asset-symbol]');
     if (!button || !marketCatalog) return;
     selectedSymbol = button.dataset.assetSymbol;
