@@ -21,9 +21,9 @@ As credenciais Alpaca Basic funcionam para REST e WebSocket IEX. Isso valida ace
 
 ## Próximos itens técnicos
 
-- Implementar worker persistente/reconexão do WebSocket no ambiente de produção.
+- Instalar o worker como serviço supervisionado no VPS; use o exemplo em `deploy/supervisor/fokus-alpaca-iex.conf.example` e ajuste usuário/caminhos.
 - Observar trades e barras durante um pregão regular, medindo idade, latência e lacunas.
 - Definir autenticação do usuário antes de expor endpoints de dados no app; as credenciais Alpaca não podem sair do servidor.
 - Filtrar o catálogo por ações/ADRs elegíveis e selecionar favoritos pela liquidez média da janela definida.
 
-O worker pode ser executado com `npm run market:stream:alpaca -- AAPL,MSFT`. Ele exige os dois campos `APCA_API_KEY_ID` e `APCA_API_SECRET_KEY` no ambiente do servidor. Ele ainda precisa ser executado sob um supervisor de processos para permanecer ativo em produção.
+O worker pode ser executado com `npm run market:stream:alpaca -- AAPL,MSFT`. Ele exige os dois campos `APCA_API_KEY_ID` e `APCA_API_SECRET_KEY` no ambiente do servidor. A configuração de exemplo do Supervisor reinicia o processo se ele encerrar; ela ainda precisa ser copiada e adaptada ao caminho e ao usuário reais no VPS.

@@ -26,7 +26,7 @@ php artisan serve
 
 Configure no `.env` a conexão de banco local antes de executar migrações. Não versione `.env` nem chaves de provedores.
 
-Para iniciar o worker privado do feed IEX durante desenvolvimento, configure as credenciais Alpaca no `.env` e execute `npm run market:stream:alpaca -- AAPL,MSFT`. O worker grava somente o estado de mercado em `storage/app/private` e reconecta quando o WebSocket cai.
+Para iniciar o worker privado do feed IEX durante desenvolvimento, configure as credenciais Alpaca no `.env` e execute `npm run market:stream:alpaca -- AAPL,MSFT`. O worker grava somente o estado de mercado em `storage/app/private` e reconecta quando o WebSocket cai. Para mantê-lo ativo em produção, há um exemplo de configuração do Supervisor em [deploy/supervisor/fokus-alpaca-iex.conf.example](deploy/supervisor/fokus-alpaca-iex.conf.example); ajuste o caminho e o usuário antes de instalá-lo.
 
 ## Decisões e pendências
 

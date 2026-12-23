@@ -1,0 +1,18 @@
+[program:fokus-alpaca-iex]
+; Ajuste o caminho e o usuário conforme a instalação do Fokus Trader no VPS.
+directory=/var/www/fokus-trader
+command=/usr/bin/node /var/www/fokus-trader/scripts/alpaca-iex-stream.mjs
+user=www-data
+autostart=true
+autorestart=true
+startretries=10
+startsecs=5
+stopsignal=TERM
+stopwaitsecs=15
+stopasgroup=true
+killasgroup=true
+redirect_stderr=true
+stdout_logfile=/var/www/fokus-trader/storage/logs/alpaca-iex-worker.log
+stdout_logfile_maxbytes=10MB
+stdout_logfile_backups=5
+environment=NODE_ENV="production"
