@@ -17,6 +17,8 @@ final class MarketSessionController extends Controller
 
                 $session = [
                     'status' => $clock['isOpen'] ? 'open' : 'closed',
+                    'session' => $clock['isOpen'] ? 'regular' : 'unknown',
+                    'scope' => 'regular',
                     'timestamp' => $clock['timestamp']->format(DATE_ATOM),
                     'nextOpen' => $clock['nextOpen']->format(DATE_ATOM),
                     'nextClose' => $clock['nextClose']->format(DATE_ATOM),
@@ -36,8 +38,8 @@ final class MarketSessionController extends Controller
                     'timezone' => 'America/New_York',
                     'status' => 'unknown',
                     'exchanges' => [
-                        'NYSE' => ['status' => 'unknown'],
-                        'Nasdaq' => ['status' => 'unknown'],
+                        'NYSE' => ['status' => 'unknown', 'session' => 'unknown', 'scope' => 'regular'],
+                        'Nasdaq' => ['status' => 'unknown', 'session' => 'unknown', 'scope' => 'regular'],
                     ],
                 ];
             }

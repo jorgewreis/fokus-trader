@@ -107,11 +107,12 @@ async function loadMarketSession() {
         const nextEvent = isOpen ? nyse.nextClose : nyse.nextOpen;
         const eventLabel = isOpen ? 'fecha' : 'abre';
         const sessionText = nextEvent
-            ? `${isOpen ? 'Aberto agora' : 'Fechado'} · ${eventLabel} às ${formatMarketTime(nextEvent)} ET`
-            : (isOpen ? 'Aberto agora' : 'Fechado');
+            ? `${isOpen ? 'Pregão regular aberto' : 'Fora do pregão regular · pré/pós não confirmados'} · ${eventLabel} às ${formatMarketTime(nextEvent)} ET`
+            : (isOpen ? 'Pregão regular aberto' : 'Fora do pregão regular · pré/pós não confirmados');
 
         if (sessionLabel) sessionLabel.textContent = sessionText;
         if (sessionSummary) sessionSummary.textContent = sessionText;
+        if (!isOpen) loadBars();
         marketIndicator?.classList.toggle('is-open', isOpen);
         marketIndicator?.classList.toggle('is-closed', !isOpen);
         renderMarketCatalog();
@@ -148,6 +149,7 @@ let marketQuoteRefreshTimer = null;
 let lastMarketQuoteRefreshAt = 0;
 const chartRegion = document.querySelector('.chart-canvas');
 let marketBars = [];
+let formingBar = null;
 let selectedInterval = 1;
 let barsRequestId = 0;
 const favoriteMetaStorageKey = 'fokus-trader-market-favorite-details-v1';
@@ -188,7 +190,7 @@ function formatET(value, options = { hour: '2-digit', minute: '2-digit', hour12:
 }
 
 function renderCandles() {
-    if (!chartCanvas || !marketBars.length || !chartRegion) return;
+    if (!chartCanvas || (!marketBars.length && !formingBar) || !chartRegion) return;
 
     const bounds = chartRegion.getBoundingClientRect();
     const width = Math.max(1, bounds.width);
@@ -203,7 +205,10 @@ function renderCandles() {
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
 
-    const visible = marketBars.slice(-150);
+    const completeBars = formingBar
+        ? marketBars.filter((bar) => new Date(bar.time).getTime() !== new Date(formingBar.time).getTime())
+        : marketBars;
+    const visible = [...completeBars, ...(formingBar ? [formingBar] : [])].slice(-150);
     const top = 24;
     const bottom = height - 28;
     const right = width - 49;
@@ -241,6 +246,12 @@ function renderCandles() {
         context.stroke();
         context.fillStyle = color;
         context.fillRect(centerX - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight);
+        if (bar.forming) {
+            context.strokeStyle = '#e7bd68';
+            context.setLineDash([2, 2]);
+            context.strokeRect(centerX - bodyWidth / 2 - 2, bodyTop - 2, bodyWidth + 4, bodyHeight + 4);
+            context.setLineDash([]);
+        }
     });
 
     context.fillStyle = '#6f7c88';
@@ -255,9 +266,12 @@ async function loadBars() {
     if (!chartCanvas || !chartEmptyState) return;
 
     const requestId = ++barsRequestId;
-    chartCanvas.hidden = true;
-    chartEmptyState.hidden = false;
-    if (chartMessage) chartMessage.textContent = 'Carregando histórico IEX de até 30 dias';
+    const hasPreviousChart = marketBars.length > 0 || Boolean(formingBar);
+    if (!hasPreviousChart) {
+        chartCanvas.hidden = true;
+        chartEmptyState.hidden = false;
+        if (chartMessage) chartMessage.textContent = 'Carregando histórico IEX de até 30 dias';
+    }
 
     const to = new Date();
     const from = new Date(to.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -275,7 +289,23 @@ async function loadBars() {
         if (requestId !== barsRequestId) return;
         if (payload.source !== 'IEX') throw new Error('Unverified market data source');
         marketBars = Array.isArray(payload.bars) ? payload.bars : [];
-        if (!marketBars.length) {
+        const previousFormingBar = formingBar;
+        const activeExchange = selectedExchange === 'Nasdaq' ? 'Nasdaq' : selectedExchange;
+        const sessionIsOpen = marketSessionByExchange[activeExchange] === 'open';
+        const candidate = payload.formingBar;
+        formingBar = sessionIsOpen && candidate?.source === 'IEX' && candidate?.forming && !candidate?.stale
+            && Number.isFinite(Date.parse(candidate.time)) && Number.isFinite(Number(candidate.close))
+            ? { ...candidate, open: Number(candidate.open), high: Number(candidate.high), low: Number(candidate.low), close: Number(candidate.close), volume: Number(candidate.volume) }
+            : null;
+        if (previousFormingBar) {
+            const closedBar = marketBars.find((bar) => new Date(bar.time).getTime() === new Date(previousFormingBar.time).getTime());
+            if (closedBar) {
+                window.dispatchEvent(new CustomEvent('fokus:candle-closed', {
+                    detail: { ...closedBar, forming: false, source: 'IEX', closedAt: new Date().toISOString() },
+                }));
+            }
+        }
+        if (!marketBars.length && !formingBar) {
             chartCanvas.hidden = true;
             chartEmptyState.hidden = false;
             if (chartMessage) chartMessage.textContent = 'Nenhum candle IEX disponível nesta janela';
@@ -286,19 +316,38 @@ async function loadBars() {
         chartEmptyState.hidden = true;
         const footer = document.querySelector('[data-chart-footer-state]');
         const updated = document.querySelector('[data-chart-updated]');
-        if (footer) footer.textContent = `${marketBars.length} candles · origem IEX`;
-        document.querySelector('[data-chart-footer-dot]')?.classList.add('is-live');
-        if (updated) updated.textContent = `Última vela ${formatET(marketBars[marketBars.length - 1].time)} ET`;
+        if (footer) footer.textContent = `${marketBars.length + Number(Boolean(formingBar))} candles · origem IEX${formingBar ? ' · vela em formação' : ''}`;
+        document.querySelector('[data-chart-footer-dot]')?.classList.toggle('is-live', Boolean(formingBar));
+        const latestVisibleTime = formingBar?.time ?? marketBars[marketBars.length - 1]?.time;
+        if (updated && latestVisibleTime) updated.textContent = `Última vela ${formatET(latestVisibleTime)} ET`;
         renderCandles();
     } catch {
         if (requestId !== barsRequestId) return;
-        chartCanvas.hidden = true;
-        chartEmptyState.hidden = false;
-        if (chartMessage) chartMessage.textContent = 'Dados IEX indisponíveis no momento';
+        formingBar = null;
+        if (marketBars.length) {
+            chartCanvas.hidden = false;
+            chartEmptyState.hidden = true;
+            renderCandles();
+        } else {
+            chartCanvas.hidden = true;
+            chartEmptyState.hidden = false;
+            if (chartMessage) chartMessage.textContent = 'Dados IEX indisponíveis no momento';
+        }
         const footer = document.querySelector('[data-chart-footer-state]');
-        if (footer) footer.textContent = 'Falha ao carregar candles IEX';
+        if (footer) footer.textContent = marketBars.length ? 'Candles anteriores · atualização IEX indisponível' : 'Falha ao carregar candles IEX';
         document.querySelector('[data-chart-footer-dot]')?.classList.remove('is-live');
     }
+}
+
+function updateChartCountdown() {
+    const countdown = document.querySelector('[data-chart-countdown]');
+    if (!countdown) return;
+    if (!formingBar) {
+        countdown.textContent = '';
+        return;
+    }
+    const secondsRemaining = Math.max(0, Math.ceil((Date.parse(formingBar.time) + selectedInterval * 60_000 - Date.now()) / 1000));
+    countdown.textContent = `Fecha em ${String(Math.floor(secondsRemaining / 60)).padStart(2, '0')}:${String(secondsRemaining % 60).padStart(2, '0')}`;
 }
 
 async function loadLatestTrade() {
@@ -444,7 +493,7 @@ function renderMarketCatalog() {
             const nextEvent = isOpen ? session?.nextClose : session?.nextOpen;
             const status = document.createElement('small');
             status.textContent = session?.status === 'open' || session?.status === 'closed'
-                ? `${isOpen ? 'Aberto · fecha' : 'Fechado · abre'} ${nextEvent ? formatMarketTime(nextEvent) + ' ET' : ''}`
+                ? `${isOpen ? 'Pregão regular · fecha' : 'Fora do pregão regular · abre'} ${nextEvent ? formatMarketTime(nextEvent) + ' ET' : ''}`
                 : 'Status da sessão indisponível';
             quote.append(status);
         }
@@ -636,6 +685,8 @@ document.querySelector('[data-assets-list]')?.addEventListener('click', (event) 
     const button = event.target.closest('[data-asset-symbol]');
     if (!button || !marketCatalog) return;
     selectedSymbol = button.dataset.assetSymbol;
+    marketBars = [];
+    formingBar = null;
     const instrument = Object.values(marketCatalog.exchanges ?? {}).flat().find((item) => item.symbol === selectedSymbol);
     if (instrument?.exchange) {
         selectedExchange = instrument.exchange;
@@ -671,6 +722,8 @@ loadBars();
 loadLatestTrade();
 loadMarketCatalog();
 window.setInterval(loadLatestTrade, 15_000);
+window.setInterval(loadBars, 15_000);
+window.setInterval(updateChartCountdown, 1000);
 window.setInterval(refreshVisibleMarketPrices, 30_000);
 window.setInterval(loadMarketCatalog, 3 * 60 * 60 * 1000);
 if (chartCanvas && 'ResizeObserver' in window) new ResizeObserver(renderCandles).observe(chartCanvas);

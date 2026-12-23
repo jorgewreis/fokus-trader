@@ -93,7 +93,7 @@
                                 </div>
                                 <span class="chart-axis-label axis-top">—</span><span class="chart-axis-label axis-middle">—</span><span class="chart-axis-label axis-bottom">—</span>
                             </div>
-                            <div class="chart-panel-footer"><span><span class="footer-dot" data-chart-footer-dot></span><span data-chart-footer-state>Aguardando worker IEX</span></span><span data-chart-updated>Histórico IEX de até 30 dias</span></div>
+                            <div class="chart-panel-footer"><span><span class="footer-dot" data-chart-footer-dot></span><span data-chart-footer-state>Aguardando worker IEX</span></span><span data-chart-updated>Histórico IEX de até 30 dias</span><span data-chart-countdown aria-live="off"></span></div>
                         </section>
 
                         <section class="strategies-panel" aria-labelledby="strategies-heading">

@@ -78,6 +78,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .chart-live-quote { display: grid; justify-items: end; gap: 4px; margin-left: auto; text-align: right; }
 .chart-live-quote strong { color: #e8f3ed; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 650; }
 .chart-live-quote span { color: #788691; font-size: 9px; }
+[data-chart-countdown] { color: #e7bd68; font-variant-numeric: tabular-nums; }
 .chart-plot { position: absolute; z-index: 1; inset: 0; }
 .chart-axis-label { z-index: 2; }
 .connection-dot.is-live, .footer-dot.is-live { background: #71d9a9; box-shadow: 0 0 0 3px rgba(113, 217, 169, .1); }

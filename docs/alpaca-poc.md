@@ -29,3 +29,11 @@ As credenciais Alpaca Basic funcionam para REST e WebSocket IEX. Isso valida ace
 - Seguir a restrição registrada em `docs/alpaca-basic-license-review.md`: não ampliar distribuição ou retenção de dados sem esclarecer os termos escritos aplicáveis.
 
 O worker pode ser executado com `npm run market:stream:alpaca -- AAPL,MSFT`. Ele exige os dois campos `APCA_API_KEY_ID` e `APCA_API_SECRET_KEY` no ambiente do servidor. A unidade versionada em `deploy/systemd/fokus-alpaca-iex.service` corresponde à implantação atual no VPS. O catálogo de ativos e o feed IEX permanecem dados distintos: o stream é limitado a 30 símbolos configurados, sem alegação de consolidação SIP.
+
+## Sessões e vela corrente — REI-907/909
+
+- O relógio Alpaca informa somente estado e próximos eventos do pregão regular. A resposta identifica `scope=regular`; quando fechado, a interface mostra que pré/pós-mercado não foram confirmados.
+- O histórico de candles usa `/v2/calendar` para filtrar cada data pelo horário real de abertura e fechamento, incluindo feriados e sessões curtas; não aplica uma suposição fixa de fechamento às 16h.
+- O worker agrega cada trade IEX em uma vela corrente OHLCV por símbolo e minuto, com volume deduplicado por identificador/timestamp. Reconexão limpa a vela em formação para não atravessar lacunas.
+- A API de candles fornece a vela corrente separada do histórico. Só a fornece quando a assinatura cobre o minuto desde seu início, a sessão está no calendário e o último trade tem menos de 30 segundos. Para intervalos maiores, exige candles-base contínuos desde o início do grupo; do contrário, deixa lacuna.
+- O gráfico atualiza a cada 15 segundos, diferencia visualmente a vela em formação e mostra a contagem regressiva. Ao encontrar a mesma vela fechada no histórico, emite o evento DOM `fokus:candle-closed` para consumidores de análise.

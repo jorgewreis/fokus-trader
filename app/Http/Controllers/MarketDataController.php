@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\MarketData\Candle;
 use App\MarketData\CandleAggregator;
 use App\Services\MarketData\AlpacaMarketDataClient;
+use App\Services\MarketData\AlpacaMarketCalendarClient;
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
@@ -72,6 +73,7 @@ final class MarketDataController extends Controller
                 'streamStatus' => $stream['status'] ?? 'unavailable',
                 'streamReceivedAt' => $stream['receivedAt'] ?? null,
                 'trades' => $trades,
+                'currentCandles' => $this->currentStreamCandles($symbols, $stream, $now),
                 'receivedAt' => $now->toIso8601String(),
             ];
         });
@@ -79,7 +81,7 @@ final class MarketDataController extends Controller
         return response()->json($result);
     }
 
-    public function minuteBars(Request $request, AlpacaMarketDataClient $alpaca, CandleAggregator $aggregator): JsonResponse
+    public function minuteBars(Request $request, AlpacaMarketDataClient $alpaca, AlpacaMarketCalendarClient $calendarClient, CandleAggregator $aggregator): JsonResponse
     {
         $symbol = strtoupper(trim((string) $request->query('symbol', '')));
         $interval = filter_var($request->query('interval', '1'), FILTER_VALIDATE_INT);
@@ -102,7 +104,9 @@ final class MarketDataController extends Controller
         }
 
         $cacheKey = 'alpaca:minute-bars:'.hash('sha256', $symbol.'|'.$interval.'|'.$from->format(DATE_ATOM).'|'.$to->format(DATE_ATOM));
-        $result = Cache::remember($cacheKey, now()->addSeconds(30), function () use ($alpaca, $aggregator, $symbol, $from, $to, $interval): array {
+        $calendarKey = 'alpaca:calendar:'.hash('sha256', $from->setTimezone(new DateTimeZone('America/New_York'))->format('Y-m-d').'|'.$to->setTimezone(new DateTimeZone('America/New_York'))->format('Y-m-d'));
+        $result = Cache::remember($cacheKey, now()->addSeconds(5), function () use ($alpaca, $calendarClient, $aggregator, $symbol, $from, $to, $interval, $calendarKey): array {
+            $sessions = Cache::remember($calendarKey, now()->addHours(6), fn (): array => $calendarClient->sessions($from, $to));
             $bars = $alpaca->minuteBars([$symbol], $from, $to)[$symbol] ?? [];
             $streamBar = $this->latestStreamBar($symbol, $from, $to);
             if ($streamBar !== null) {
@@ -113,7 +117,8 @@ final class MarketDataController extends Controller
                 $bars[] = $streamBar;
                 usort($bars, static fn (Candle $left, Candle $right): int => $left->openTime <=> $right->openTime);
             }
-            $bars = $this->aggregateRegularSessionBars($bars, $aggregator, $interval);
+            $formingBar = $this->formingStreamBar($symbol, $bars, $from, $to, $interval, $sessions);
+            $bars = $this->aggregateRegularSessionBars($bars, $aggregator, $interval, $sessions);
 
             return [
                 'symbol' => $symbol,
@@ -127,6 +132,16 @@ final class MarketDataController extends Controller
                     'close' => $bar->close,
                     'volume' => $bar->volume,
                 ], $bars),
+                'formingBar' => $formingBar === null ? null : [
+                    'time' => $formingBar->openTime->format(DATE_ATOM),
+                    'open' => $formingBar->open,
+                    'high' => $formingBar->high,
+                    'low' => $formingBar->low,
+                    'close' => $formingBar->close,
+                    'volume' => $formingBar->volume,
+                    'forming' => true,
+                    'source' => 'IEX',
+                ],
             ];
         });
 
@@ -158,23 +173,23 @@ final class MarketDataController extends Controller
     /** @param list<Candle> $candles
      *  @return list<Candle>
      */
-    private function aggregateRegularSessionBars(array $candles, CandleAggregator $aggregator, int $interval): array
+    private function aggregateRegularSessionBars(array $candles, CandleAggregator $aggregator, int $interval, array $calendar): array
     {
         $timezone = new DateTimeZone('America/New_York');
-        $sessions = [];
+        $byDate = [];
 
         foreach ($candles as $candle) {
             $localTime = $candle->openTime->setTimezone($timezone);
-            $clock = $localTime->format('H:i');
-            if ($clock < '09:30' || $clock >= '16:00') {
+            $session = $calendar[$localTime->format('Y-m-d')] ?? null;
+            if (! is_array($session) || $candle->openTime < $session['open'] || $candle->openTime >= $session['close']) {
                 continue;
             }
-            $sessions[$localTime->format('Y-m-d')][] = $candle;
+            $byDate[$localTime->format('Y-m-d')][] = $candle;
         }
 
         $result = [];
-        foreach ($sessions as $date => $sessionCandles) {
-            $sessionOpen = new DateTimeImmutable($date.' 09:30:00', $timezone);
+        foreach ($byDate as $date => $sessionCandles) {
+            $sessionOpen = $calendar[$date]['open'];
             array_push($result, ...$aggregator->aggregate($sessionCandles, $sessionOpen, $interval));
         }
 
@@ -235,6 +250,116 @@ final class MarketDataController extends Controller
         }
 
         return true;
+    }
+
+    /** @param list<string> $symbols
+     *  @param array<string, mixed> $snapshot
+     *  @return array<string, array<string, mixed>>
+     */
+    private function currentStreamCandles(array $symbols, array $snapshot, \Illuminate\Support\Carbon $now): array
+    {
+        if (($snapshot['source'] ?? null) !== 'IEX' || ($snapshot['status'] ?? null) !== 'connected'
+            || ! is_array($snapshot['currentCandles'] ?? null)) {
+            return [];
+        }
+
+        $result = [];
+        foreach ($symbols as $symbol) {
+            $candle = $snapshot['currentCandles'][$symbol] ?? null;
+            if (! is_array($candle) || ($candle['source'] ?? null) !== 'IEX'
+                || ! is_string($candle['time'] ?? null) || ! is_string($candle['lastTradeTime'] ?? null)
+                || ! $this->hasValidStreamBar($candle)) {
+                continue;
+            }
+
+            try {
+                $ageSeconds = max(0, $now->timestamp - (new DateTimeImmutable($candle['lastTradeTime']))->getTimestamp());
+            } catch (Exception) {
+                continue;
+            }
+
+            $result[$symbol] = [...$candle, 'ageSeconds' => $ageSeconds, 'stale' => $ageSeconds > 30];
+        }
+
+        return $result;
+    }
+
+    /** @param list<Candle> $minuteBars */
+    private function formingStreamBar(string $symbol, array $minuteBars, DateTimeImmutable $from, DateTimeImmutable $to, int $interval, array $calendar): ?Candle
+    {
+        $snapshot = $this->streamSnapshot();
+        $bar = $snapshot['currentCandles'][$symbol] ?? null;
+        if (($snapshot['source'] ?? null) !== 'IEX' || ($snapshot['status'] ?? null) !== 'connected'
+            || ! is_array($bar) || ($bar['source'] ?? null) !== 'IEX' || ($bar['complete'] ?? false) !== true
+            || ! is_string($bar['time'] ?? null) || ! is_string($bar['lastTradeTime'] ?? null)
+            || ! $this->hasValidStreamBar($bar)) {
+            return null;
+        }
+
+        try {
+            $current = new Candle(
+                openTime: new DateTimeImmutable($bar['time']),
+                open: (float) $bar['open'],
+                high: (float) $bar['high'],
+                low: (float) $bar['low'],
+                close: (float) $bar['close'],
+                volume: (float) $bar['volume'],
+            );
+            $lastTradeTime = new DateTimeImmutable($bar['lastTradeTime']);
+        } catch (Exception) {
+            return null;
+        }
+
+        $now = now('UTC');
+        $localTime = $current->openTime->setTimezone(new DateTimeZone('America/New_York'));
+        $session = $calendar[$localTime->format('Y-m-d')] ?? null;
+        $currentMinute = intdiv($now->timestamp, 60) * 60;
+        if ($current->openTime < $from || $current->openTime > $to
+            || $current->openTime->getTimestamp() !== $currentMinute
+            || $lastTradeTime < $now->subSeconds(30)
+            || ! is_array($session) || $current->openTime < $session['open'] || $current->openTime >= $session['close']) {
+            return null;
+        }
+
+        $date = $localTime->format('Y-m-d');
+        $sessionOpen = $session['open'];
+        $minuteOffset = intdiv($current->openTime->getTimestamp() - $sessionOpen->getTimestamp(), 60);
+        $groupStartOffset = intdiv($minuteOffset, $interval) * $interval;
+        $groupStart = $sessionOpen->modify('+'.$groupStartOffset.' minutes');
+        if ($minuteOffset >= $groupStartOffset + $interval) {
+            return null;
+        }
+
+        $group = [];
+        foreach ($minuteBars as $minuteBar) {
+            $barLocalTime = $minuteBar->openTime->setTimezone(new DateTimeZone('America/New_York'));
+            if ($barLocalTime->format('Y-m-d') !== $date) {
+                continue;
+            }
+            $offset = intdiv($minuteBar->openTime->getTimestamp() - $sessionOpen->getTimestamp(), 60);
+            if ($offset >= $groupStartOffset && $offset <= $minuteOffset) {
+                $group[$offset] = $minuteBar;
+            }
+        }
+        $group[$minuteOffset] = $current;
+        ksort($group);
+
+        for ($offset = $groupStartOffset; $offset <= $minuteOffset; $offset++) {
+            if (! isset($group[$offset])) {
+                return null;
+            }
+        }
+
+        $candles = array_values($group);
+
+        return new Candle(
+            openTime: $groupStart,
+            open: $candles[0]->open,
+            high: max(array_map(static fn (Candle $candle): float => $candle->high, $candles)),
+            low: min(array_map(static fn (Candle $candle): float => $candle->low, $candles)),
+            close: $current->close,
+            volume: array_sum(array_map(static fn (Candle $candle): float => $candle->volume, $candles)),
+        );
     }
 
     /** @return array{price: float, size: int, time: string, ageSeconds: int, stale: bool, source: string, transport: string, exchangeCode: string} */

@@ -28,7 +28,9 @@ Esta especificação é o espelho versionado das decisões do projeto. A página
 - O intervalo de 2 minutos agrupa dois candles-base de 1 minuto, alinhados à abertura da sessão da bolsa. Preservar lacunas sem negociação; não fabricar preços.
 - Na agregação, usar a abertura do primeiro candle, máxima/mínima dos extremos, fechamento do último e soma do volume.
 - Exibir apenas o pregão regular, de 09:30 a 16:00, no fuso `America/New_York` com horário de verão.
-- Informar origem, último horário dos dados e estado de conexão. Distinguir vela fechada de vela em formação; sinais só podem usar candles fechados.
+- Usar o calendário autenticado da Alpaca para horários de abertura/fechamento por data, inclusive feriados e pregões curtos; filtrar candles pela sessão real em vez de presumir fechamento às 16:00.
+- O relógio Alpaca informa pregão regular aberto/fechado e próximos horários. Quando fechado, a UI informa que pré/pós-mercado não foi confirmado, pois o relógio não separa essas sessões.
+- Informar origem, último horário dos dados e estado de conexão. Distinguir vela fechada de vela em formação; sinais só podem usar candles fechados. A vela corrente agrega trades IEX recebidos pelo worker, é descartada em desconexão ou atraso e só é emitida como fechada após confirmação no histórico.
 
 ## Análise e sinais
 

@@ -50,7 +50,21 @@ const snapshot = {
     receivedAt: null,
     latestTrades: {},
     latestBars: {},
+    currentCandles: {},
 };
+const lastProcessedTradeKeys = new Map();
+const processedTradeKeys = new Map();
+
+function regularSessionMinute(timestamp) {
+    const date = new Date(timestamp);
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(date);
+    const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    const minuteOfDay = Number(values.hour) * 60 + Number(values.minute);
+    if (!['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(values.weekday) || minuteOfDay < 570 || minuteOfDay >= 960) return null;
+    return new Date(Math.floor(date.getTime() / 60_000) * 60_000).toISOString();
+}
 
 const isCurrentOrNewerEvent = (incomingTime, currentTime) => {
     const incoming = Date.parse(incomingTime);
@@ -70,6 +84,9 @@ function log(message) {
 function scheduleReconnect() {
     if (stopping || reconnectTimer) return;
     snapshot.status = 'reconnecting';
+    snapshot.currentCandles = {};
+    lastProcessedTradeKeys.clear();
+    processedTradeKeys.clear();
     persist();
     reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
@@ -140,6 +157,36 @@ function connect() {
                     source: 'IEX',
                     exchangeCode: event.x ?? '',
                 };
+                const tradeKey = String(event.i ?? `${event.t}|${event.x ?? ''}|${event.p}|${event.s}`);
+                const currentCandle = snapshot.currentCandles[event.S];
+                const minuteTime = regularSessionMinute(event.t);
+                const seenTrades = processedTradeKeys.get(event.S) ?? new Set();
+                const duplicateTrade = seenTrades.has(tradeKey);
+                if (!duplicateTrade) {
+                    seenTrades.add(tradeKey);
+                    if (seenTrades.size > 1000) seenTrades.delete(seenTrades.values().next().value);
+                    processedTradeKeys.set(event.S, seenTrades);
+                }
+                if (minuteTime && !duplicateTrade && lastProcessedTradeKeys.get(event.S) !== tradeKey
+                    && (!currentCandle || minuteTime >= currentCandle.time)) {
+                    const price = Number(event.p);
+                    const size = Number(event.s);
+                    if (!currentCandle || minuteTime > currentCandle.time) {
+                        snapshot.currentCandles[event.S] = {
+                            time: minuteTime, open: price, high: price, low: price, close: price,
+                            volume: size, source: 'IEX', forming: true,
+                            complete: Date.parse(snapshot.connectedAt) <= Date.parse(minuteTime),
+                            lastTradeTime: event.t,
+                        };
+                    } else {
+                        currentCandle.high = Math.max(currentCandle.high, price);
+                        currentCandle.low = Math.min(currentCandle.low, price);
+                        currentCandle.close = price;
+                        currentCandle.volume += size;
+                        currentCandle.lastTradeTime = event.t;
+                    }
+                    lastProcessedTradeKeys.set(event.S, tradeKey);
+                }
                 snapshot.receivedAt = new Date().toISOString();
             }
 
